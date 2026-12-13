@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { FaMicrophone } from "react-icons/fa6";
-import { useScriptContext } from "~/app/context";
+import { usePlayback, useScriptContext } from "~/app/context";
 import { type ProjectJSON } from "../../server/api/routers/scriptData";
 import ControlBar from "../ControlBar";
 import { CharacterLineDisplay } from "./CharacterLineDisplay";
@@ -39,22 +39,23 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     selectedProject,
     selectedScene,
     selectedCharacter,
-    // Script playback state from context
+    speechMatchEnabled,
+    playbackPreferences,
+    layoutPreferences,
+  } = useScriptContext();
+  const {
     currentLineIndex,
     setCurrentLineIndex,
     wordIndex,
     setWordIndex,
     playScene,
     setPlayScene,
-    currentLineSplit,
-    setCurrentLineSplit,
-    speechMatchEnabled,
-    playbackPreferences,
-    layoutPreferences,
-  } = useScriptContext();
+  } = usePlayback();
   const controlsRight = layoutPreferences.controlsSide === "right";
 
   const { bySource, scene: script } = useShowData(data);
+  const currentScriptLine = script?.lines[currentLineIndex];
+  const wordCount = currentScriptLine?.line.split(" ").length ?? 0;
 
   // Local state that doesn't need to persist across tabs
   const [paused, setPaused] = useState(false);
@@ -73,14 +74,17 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     setWordIndex(0);
     setPlayScene(false);
     setPaused(false);
-    setCurrentLineSplit([]);
-  }, [setCurrentLineIndex, setWordIndex, setPlayScene, setCurrentLineSplit]);
+  }, [setCurrentLineIndex, setWordIndex, setPlayScene]);
 
   useRestoreLine(script?.lines.length ?? 0);
 
-  const sceneCharacters = [
-    ...new Set(script?.lines.flatMap((line) => line.characters) ?? []),
-  ].sort((a, b) => a.localeCompare(b));
+  const sceneCharacters = useMemo(
+    () =>
+      [...new Set(script?.lines.flatMap((line) => line.characters) ?? [])].sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    [script],
+  );
 
   const tryDemo = () => {
     const demo = bySource.public?.allData.find(
@@ -92,12 +96,9 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
 
   // Hide the current line's words until revealed; also when the character changes
   useEffect(() => {
-    if (!playScene) return;
-    const line = script?.lines[currentLineIndex];
-    if (!line) return;
-    setCurrentLineSplit(line.line.split(" "));
+    if (!playScene || !script?.lines[currentLineIndex]) return;
     setWordIndex(0);
-  }, [playScene, script, currentLineIndex, selectedCharacter, setCurrentLineSplit, setWordIndex]);
+  }, [playScene, script, currentLineIndex, selectedCharacter, setWordIndex]);
 
   useEffect(() => {
     // The full script centers the current line itself
@@ -110,10 +111,9 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   const goToLine = useCallback(
     (index: number) => {
       setCurrentLineIndex(index);
-      setCurrentLineSplit(script?.lines[index]?.line.split(" ") ?? []);
       setWordIndex(0); // Show character name only
     },
-    [script, setCurrentLineIndex, setCurrentLineSplit, setWordIndex],
+    [setCurrentLineIndex, setWordIndex],
   );
 
   const handleLineNavigation = useCallback(
@@ -121,16 +121,16 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
       if (!playScene || !script) return;
       if (direction === "up") {
         if (currentLineIndex > 0) goToLine(currentLineIndex - 1);
-      } else if (!showFullScript && wordIndex < currentLineSplit.length) {
+      } else if (!showFullScript && wordIndex < wordCount) {
         // Two-step flow: first show the full line, then advance; the full script already shows it
-        setWordIndex(currentLineSplit.length);
+        setWordIndex(wordCount);
       } else if (currentLineIndex < script.lines.length - 1) {
         goToLine(currentLineIndex + 1);
       }
     },
     [
       currentLineIndex,
-      currentLineSplit,
+      wordCount,
       wordIndex,
       showFullScript,
       playScene,
@@ -142,13 +142,14 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   const handleWordNavigation = useCallback(
     (direction: "left" | "right") => {
       if (!playScene) return;
-      if (direction === "right" && wordIndex < currentLineSplit.length) {
-        setWordIndex((prev) => prev + 1);
-      } else if (direction === "left" && wordIndex > 0) {
-        setWordIndex((prev) => prev - 1);
+      // Updaters read the latest index, so this stays stable across word ticks
+      if (direction === "right") {
+        setWordIndex((prev) => (prev < wordCount ? prev + 1 : prev));
+      } else {
+        setWordIndex((prev) => (prev > 0 ? prev - 1 : prev));
       }
     },
-    [playScene, wordIndex, currentLineSplit, setWordIndex],
+    [playScene, wordCount, setWordIndex],
   );
   // keyboard shortcuts
   useEffect(() => {
@@ -196,7 +197,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   ]);
 
   // --- Speech recognition line matching ---
-  const currentScriptLine = script?.lines[currentLineIndex];
   const isUsersLine = checkIsUserLine(
     currentScriptLine?.characters,
     selectedCharacter,
@@ -214,20 +214,30 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   useEffect(() => {
     lineNavRef.current = handleLineNavigation;
   });
+  // Stable wrapper so the memoized ControlBar skips word ticks
+  const navigateLine = useCallback(
+    (direction: "up" | "down") => lineNavRef.current(direction),
+    [],
+  );
+  const hasScript = !!script;
+  const fullScript = useMemo(
+    () =>
+      hasScript
+        ? { on: showFullScript, toggle: () => setShowFullScript((show) => !show) }
+        : undefined,
+    [hasScript, showFullScript],
+  );
 
   const lineCount = script?.lines.length ?? 0;
-  const lineReady = currentScriptLine
-    ? currentScriptLine.line === "" || currentLineSplit.length > 0
-    : false;
 
   useAutoAdvance({
     enabled: playbackPreferences.autoAdvanceOthers && !paused,
     playScene,
     selectedCharacter,
     isUserLine: isUsersLine,
-    lineReady,
+    lineReady: !!currentScriptLine,
     wordIndex,
-    wordCount: currentLineSplit.length,
+    wordCount,
     isLastLine: lineCount === 0 || currentLineIndex >= lineCount - 1,
     wordIntervalMs: playbackPreferences.wordIntervalMs,
     lineGapMs: playbackPreferences.lineGapMs,
@@ -237,10 +247,10 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
 
   const handleSpeechMatch = useCallback(() => {
     // Reveal the full line so the actor sees they nailed it...
-    setWordIndex(currentLineSplit.length);
+    setWordIndex(wordCount);
     // ...then advance to the next line after a beat
     window.setTimeout(() => lineNavRef.current("down"), 900);
-  }, [currentLineSplit.length, setWordIndex]);
+  }, [wordCount, setWordIndex]);
 
   const {
     supported: speechSupported,
@@ -402,21 +412,14 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
         <div className="pointer-events-auto">
           <ControlBar
             side={layoutPreferences.controlsSide}
-            fullScript={
-              script
-                ? {
-                    on: showFullScript,
-                    toggle: () => setShowFullScript((show) => !show),
-                  }
-                : undefined
-            }
+            fullScript={fullScript}
             playScene={playScene}
             setPlayScene={setPlayScene}
             paused={paused}
             setPaused={setPaused}
             setCurrentLineIndex={setCurrentLineIndex}
             setWordIndex={setWordIndex}
-            handleLineNavigation={handleLineNavigation}
+            handleLineNavigation={navigateLine}
             handleWordNavigation={handleWordNavigation}
           />
         </div>

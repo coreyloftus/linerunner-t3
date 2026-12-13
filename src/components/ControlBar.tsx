@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import {
   IoArrowDown,
   IoArrowUp,
@@ -59,7 +59,7 @@ function Round({
 }
 
 // Floating control capsule; Next Line is the one prominent button
-export default function ControlBar({
+function ControlBar({
   playScene,
   setPlayScene,
   paused,
@@ -162,3 +162,5 @@ export default function ControlBar({
     </div>
   );
 }
+
+export default memo(ControlBar);
