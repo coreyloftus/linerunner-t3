@@ -1,6 +1,6 @@
 "use client";
 import { SidebarButton } from "./shell/chrome";
-import { useScriptContext } from "~/app/context";
+import { usePlayback } from "~/app/context";
 import { type ProjectJSON } from "../server/api/routers/scriptData";
 import { Textarea } from "./ui/textarea";
 import { useRestoreLine } from "~/hooks/useLastSpot";
@@ -14,14 +14,10 @@ interface ScriptViewerProps {
 }
 
 export default function ScriptViewer({ data }: ScriptViewerProps) {
-  const {
-    currentLineIndex,
-    wordIndex,
-    playScene,
-    currentLineSplit,
-  } = useScriptContext();
+  const { currentLineIndex, wordIndex, playScene } = usePlayback();
 
   const { scene: script } = useShowData(data);
+  const wordCount = script?.lines[currentLineIndex]?.line.split(" ").length ?? 0;
   useRestoreLine(script?.lines.length ?? 0);
 
   const formatScriptForDisplay = () => {
@@ -40,7 +36,7 @@ export default function ScriptViewer({ data }: ScriptViewerProps) {
         let lineText = `${lineNumber} | ${characterDisplay}: ${line.line}`;
 
         // If this is the current line and we're in play mode, show word progress
-        if (isCurrentLine && playScene && currentLineSplit.length > 0) {
+        if (isCurrentLine && playScene && wordCount > 0) {
           const words = line.line.split(" ");
           const highlightedWords = words.map((word, wordIdx) => {
             if (wordIdx < wordIndex) {
@@ -72,7 +68,7 @@ export default function ScriptViewer({ data }: ScriptViewerProps) {
         </p>
       );
 
-    if (currentLine && currentLineSplit.length > 0) {
+    if (currentLine && wordCount > 0) {
       return (
         <>
           <p className="text-foreground">
@@ -80,7 +76,7 @@ export default function ScriptViewer({ data }: ScriptViewerProps) {
           </p>
           <p className="text-foreground">
             {" "}
-            Word {wordIndex + 1} of {currentLineSplit.length}
+            Word {wordIndex + 1} of {wordCount}
           </p>
         </>
       );

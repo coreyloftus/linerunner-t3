@@ -15,6 +15,8 @@ import { selectionQuery } from "~/lib/sources";
 
 const LABEL = "text-base md:text-sm";
 const TRIGGER = "h-12 text-base md:h-9 md:text-sm";
+// Shared empty list, so a missing source doesn't re-run the URL-sync effect every render
+const NO_PROJECTS: string[] = [];
 
 export default function NewScriptSelect({
   onScenePicked,
@@ -36,10 +38,10 @@ export default function NewScriptSelect({
   const { project, scene, character } = queryParams;
 
   const { bySource, project: selectedShow } = useShowData();
-  const localProjects = bySource.local?.projects ?? [];
-  const publicProjects = bySource.public?.projects ?? [];
-  const userProjects = bySource.user?.projects ?? [];
-  const sharedProjects = bySource.shared?.projects ?? [];
+  const localProjects = bySource.local?.projects ?? NO_PROJECTS;
+  const publicProjects = bySource.public?.projects ?? NO_PROJECTS;
+  const userProjects = bySource.user?.projects ?? NO_PROJECTS;
+  const sharedProjects = bySource.shared?.projects ?? NO_PROJECTS;
 
   // Create hierarchical project list
   const hierarchicalProjects = [
@@ -139,8 +141,7 @@ export default function NewScriptSelect({
           resolvedSource = "user";
         }
       }
-      // Bail out with the previous object when nothing changed — this effect
-      // re-runs on every render, and a fresh object here loops it forever
+      // Keep the previous object when nothing changed, so its dependents don't re-run
       setSelectedProject((prev) =>
         prev?.name === projectName && prev.source === resolvedSource
           ? prev
