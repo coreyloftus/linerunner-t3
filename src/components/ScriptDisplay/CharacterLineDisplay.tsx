@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useScriptContext } from "~/app/context";
 import { type ColorPreset } from "~/lib/preferences";
 import { LineAudioButton } from "./LineAudioButton";
@@ -52,6 +52,62 @@ const isMultiCharacter = (characters: string[]) => characters.length > 1;
 // Helper to format character names for display
 const formatCharacters = (characters: string[]) =>
   characters.map((c) => c.toUpperCase()).join(" & ");
+
+interface OtherLineProps {
+  characters: string[];
+  text: string;
+  sung?: boolean;
+  colorClass: string;
+  alignClass: string;
+  own: boolean;
+  showName: boolean;
+  showAll: boolean;
+  projectName?: string;
+}
+
+// A line before or after the current one; memoized so word ticks skip it
+const OtherLine = memo(function OtherLine({
+  characters,
+  text,
+  sung,
+  colorClass,
+  alignClass,
+  own,
+  showName,
+  showAll,
+  projectName,
+}: OtherLineProps) {
+  return (
+    <li
+      className={`flex flex-col justify-center gap-2 px-3 py-3 transition-opacity hover:opacity-100 ${showAll ? "" : "opacity-50"}`}
+    >
+      <div
+        className={`flex flex-col gap-0.5 ${alignClass} ${own ? "border-l-[3px] border-accent/60 pl-4" : ""}`}
+      >
+        {showName && (
+          <p
+            className={`font-sans text-[0.8em] font-semibold uppercase tracking-[0.1em] ${colorClass || "text-muted-foreground"}`}
+          >
+            {formatCharacters(characters)}
+          </p>
+        )}
+        {/* sung & spoken lines have different styling */}
+        <p
+          className={`font-reading text-[1.3em] leading-snug ${sung ? "italic" : ""} ${colorClass}`}
+        >
+          {sung ? text.toUpperCase() : text}
+        </p>
+        {projectName && (
+          <LineAudioButton
+            projectName={projectName}
+            characters={characters}
+            text={text}
+          />
+        )}
+      </div>
+    </li>
+  );
+});
 
 export const CharacterLineDisplay = ({
   script,
@@ -121,38 +177,20 @@ export const CharacterLineDisplay = ({
     line: NonNullable<typeof script>["lines"][number],
     index: number,
   ) => {
-    const sameAsPrev = isSameCharactersAsPrev(index);
     const own = isOwnSolo(line.characters, selectedCharacter);
     return (
-      <li
+      <OtherLine
         key={index}
-        className={`flex flex-col justify-center gap-2 px-3 py-3 transition-opacity hover:opacity-100 ${showAll ? "" : "opacity-50"}`}
-      >
-        <div
-          className={`flex flex-col gap-0.5 ${getAlignmentClass(line.characters)} ${own ? "border-l-[3px] border-accent/60 pl-4" : ""}`}
-        >
-          {!sameAsPrev && !own && (
-            <p
-              className={`font-sans text-[0.8em] font-semibold uppercase tracking-[0.1em] ${getColorClass(line.characters) || "text-muted-foreground"}`}
-            >
-              {formatCharacters(line.characters)}
-            </p>
-          )}
-          {/* sung & spoken lines have different styling */}
-          <p
-            className={`font-reading text-[1.3em] leading-snug ${line.sung ? "italic" : ""} ${getColorClass(line.characters)}`}
-          >
-            {line.sung ? line.line.toUpperCase() : line.line}
-          </p>
-          {projectName && (
-            <LineAudioButton
-              projectName={projectName}
-              characters={line.characters}
-              text={line.line}
-            />
-          )}
-        </div>
-      </li>
+        characters={line.characters}
+        text={line.line}
+        sung={line.sung}
+        colorClass={getColorClass(line.characters)}
+        alignClass={getAlignmentClass(line.characters)}
+        own={own}
+        showName={!isSameCharactersAsPrev(index) && !own}
+        showAll={showAll}
+        projectName={projectName}
+      />
     );
   };
 

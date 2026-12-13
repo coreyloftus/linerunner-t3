@@ -7,6 +7,7 @@ import React, {
   useState,
   type ReactNode,
   useEffect,
+  useMemo,
 } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -38,18 +39,6 @@ interface ScriptContextProps {
   // Theme state
   theme: ThemePreference;
   setTheme: Dispatch<SetStateAction<ThemePreference>>;
-  // Script playback state
-  currentLineIndex: number;
-  setCurrentLineIndex: Dispatch<SetStateAction<number>>;
-  // Saved line to jump to once the restored scene's lines load
-  pendingLineIndex: number | null;
-  setPendingLineIndex: Dispatch<SetStateAction<number | null>>;
-  wordIndex: number;
-  setWordIndex: Dispatch<SetStateAction<number>>;
-  playScene: boolean;
-  setPlayScene: Dispatch<SetStateAction<boolean>>;
-  currentLineSplit: string[];
-  setCurrentLineSplit: Dispatch<SetStateAction<string[]>>;
   isAdmin: boolean;
   setIsAdmin: Dispatch<SetStateAction<boolean>>;
   // Display preferences
@@ -74,6 +63,19 @@ interface ScriptContextProps {
   setScriptCharacterNames: Dispatch<SetStateAction<string[]>>;
 }
 
+// Fast-changing playback state, kept apart so word ticks only re-render the runner
+interface PlaybackContextProps {
+  currentLineIndex: number;
+  setCurrentLineIndex: Dispatch<SetStateAction<number>>;
+  // Saved line to jump to once the restored scene's lines load
+  pendingLineIndex: number | null;
+  setPendingLineIndex: Dispatch<SetStateAction<number | null>>;
+  wordIndex: number;
+  setWordIndex: Dispatch<SetStateAction<number>>;
+  playScene: boolean;
+  setPlayScene: Dispatch<SetStateAction<boolean>>;
+}
+
 export type ThemePreference = "system" | "light" | "dark";
 
 const DEFAULTS = defaultPreferences();
@@ -83,6 +85,14 @@ const ScriptContext = createContext<ScriptContextProps | null>(null);
 export function useScriptContext() {
   const context = useContext(ScriptContext);
   if (!context) throw new Error("useScriptContext must be used inside ScriptProvider");
+  return context;
+}
+
+const PlaybackContext = createContext<PlaybackContextProps | null>(null);
+
+export function usePlayback() {
+  const context = useContext(PlaybackContext);
+  if (!context) throw new Error("usePlayback must be used inside ScriptProvider");
   return context;
 }
 
@@ -107,7 +117,6 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
   );
   const [wordIndex, setWordIndex] = useState<number>(0);
   const [playScene, setPlayScene] = useState<boolean>(false);
-  const [currentLineSplit, setCurrentLineSplit] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
   // Preferences hydrate after mount so the server render matches the first client render.
@@ -169,54 +178,70 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
     return () => query.removeEventListener("change", apply);
   }, [theme]);
 
+  const scriptValue = useMemo<ScriptContextProps>(
+    () => ({
+      selectedProject,
+      setSelectedProject,
+      selectedScene,
+      setSelectedScene,
+      selectedCharacter,
+      setSelectedCharacter,
+      queryParams,
+      theme,
+      setTheme,
+      isAdmin,
+      setIsAdmin,
+      displayPreferences,
+      setDisplayPreferences,
+      playbackPreferences,
+      setPlaybackPreferences,
+      layoutPreferences,
+      setLayoutPreferences,
+      melodyPreferences,
+      setMelodyPreferences,
+      speechMatchEnabled,
+      setSpeechMatchEnabled,
+      newScriptBox,
+      setNewScriptBox,
+      scriptCharacterNames,
+      setScriptCharacterNames,
+    }),
+    [
+      selectedProject,
+      selectedScene,
+      selectedCharacter,
+      queryParams,
+      theme,
+      isAdmin,
+      displayPreferences,
+      playbackPreferences,
+      layoutPreferences,
+      melodyPreferences,
+      speechMatchEnabled,
+      newScriptBox,
+      scriptCharacterNames,
+    ],
+  );
+
+  const playbackValue = useMemo<PlaybackContextProps>(
+    () => ({
+      currentLineIndex,
+      setCurrentLineIndex,
+      pendingLineIndex,
+      setPendingLineIndex,
+      wordIndex,
+      setWordIndex,
+      playScene,
+      setPlayScene,
+    }),
+    [currentLineIndex, pendingLineIndex, wordIndex, playScene],
+  );
+
   return (
-    <ScriptContext.Provider
-      value={{
-        selectedProject,
-        setSelectedProject,
-        selectedScene,
-        setSelectedScene,
-        selectedCharacter,
-        setSelectedCharacter,
-        queryParams,
-        // Theme state
-        theme,
-        setTheme,
-        // Script playback state
-        currentLineIndex,
-        setCurrentLineIndex,
-        pendingLineIndex,
-        setPendingLineIndex,
-        wordIndex,
-        setWordIndex,
-        playScene,
-        setPlayScene,
-        currentLineSplit,
-        setCurrentLineSplit,
-        isAdmin,
-        setIsAdmin,
-        // Display preferences
-        displayPreferences,
-        setDisplayPreferences,
-        // Playback preferences
-        playbackPreferences,
-        setPlaybackPreferences,
-        // Layout preferences
-        layoutPreferences,
-        setLayoutPreferences,
-        // Melody preferences
-        melodyPreferences,
-        setMelodyPreferences,
-        // Speech matching
-        speechMatchEnabled,
-        setSpeechMatchEnabled,
-        newScriptBox,
-        setNewScriptBox,
-        scriptCharacterNames,
-        setScriptCharacterNames,
-      }}
-    >
-      {children}
+    <ScriptContext.Provider value={scriptValue}>
+      <PlaybackContext.Provider value={playbackValue}>
+        {children}
+      </PlaybackContext.Provider>
     </ScriptContext.Provider>
   );
 };

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { api } from "~/trpc/react";
-import { useScriptContext } from "~/app/context";
+import { usePlayback, useScriptContext } from "~/app/context";
 import { type AppMode } from "~/lib/app-mode";
 import { type LastSpot } from "~/lib/last-spot";
 
@@ -19,11 +19,10 @@ export function useLastSpot(mode: AppMode, setMode: (mode: AppMode) => void) {
     selectedProject,
     selectedCharacter,
     selectedScene,
-    currentLineIndex,
-    pendingLineIndex,
-    setPendingLineIndex,
     queryParams,
   } = useScriptContext();
+  const { currentLineIndex, pendingLineIndex, setPendingLineIndex } =
+    usePlayback();
   const [restored, setRestored] = useState(false);
   const lastSaved = useRef("");
 
@@ -88,7 +87,7 @@ export function useLastSpot(mode: AppMode, setMode: (mode: AppMode) => void) {
 // Jumps to the restored line once the scene has lines to show
 export function useRestoreLine(lineCount: number) {
   const { pendingLineIndex, setPendingLineIndex, setCurrentLineIndex } =
-    useScriptContext();
+    usePlayback();
 
   useEffect(() => {
     if (pendingLineIndex === null || lineCount === 0) return;
