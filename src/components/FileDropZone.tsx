@@ -76,8 +76,7 @@ export const FileDropZone = ({
         onFile(file);
         return;
       }
-      const content = await readFileContent(file);
-      onFileContent?.(content);
+      onFileContent?.(await file.text());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to read file");
     } finally {
@@ -86,23 +85,6 @@ export const FileDropZone = ({
         fileInputRef.current.value = "";
       }
     }
-  };
-
-  const readFileContent = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      
-      reader.onload = (e) => {
-        const content = e.target?.result as string;
-        resolve(content);
-      };
-      
-      reader.onerror = () => {
-        reject(new Error("Failed to read file"));
-      };
-      
-      reader.readAsText(file as Blob);
-    });
   };
 
   const handleBrowseClick = () => {

@@ -56,10 +56,6 @@ export function ScriptPdfImport({ onParsed, className = "" }: ScriptPdfImportPro
 
   const handleFile = async (file: File) => {
     setError(null);
-    if (file.size > MAX_SCRIPT_PDF_BYTES) {
-      setError("That PDF is over 3 MB. Try one act at a time.");
-      return;
-    }
     setFileName(file.name);
     try {
       setStage("reading");
