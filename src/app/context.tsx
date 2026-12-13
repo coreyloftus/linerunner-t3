@@ -67,6 +67,11 @@ interface ScriptContextProps {
   // Speech recognition line matching
   speechMatchEnabled: boolean;
   setSpeechMatchEnabled: Dispatch<SetStateAction<boolean>>;
+  // Add-tab draft, kept here so it survives leaving the tab
+  newScriptBox: string;
+  setNewScriptBox: Dispatch<SetStateAction<string>>;
+  scriptCharacterNames: string[];
+  setScriptCharacterNames: Dispatch<SetStateAction<string[]>>;
 }
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -111,6 +116,8 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
   const [layoutPreferences, setLayoutPreferences] = useState(DEFAULTS.layout);
   const [melodyPreferences, setMelodyPreferences] = useState(DEFAULTS.melody);
   const [speechMatchEnabled, setSpeechMatchEnabled] = useState(false);
+  const [newScriptBox, setNewScriptBox] = useState("");
+  const [scriptCharacterNames, setScriptCharacterNames] = useState<string[]>([]);
   const [prefsHydrated, setPrefsHydrated] = useState(false);
 
   useEffect(() => {
@@ -203,6 +210,10 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
         // Speech matching
         speechMatchEnabled,
         setSpeechMatchEnabled,
+        newScriptBox,
+        setNewScriptBox,
+        scriptCharacterNames,
+        setScriptCharacterNames,
       }}
     >
       {children}

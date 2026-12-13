@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useScriptContext } from "~/app/context";
 import { Textarea } from "./ui/textarea";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
@@ -69,8 +70,8 @@ const charactersIn = (lines: ParsedLine[]) => [
 export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
   const { data: session } = useSession();
   const utils = api.useUtils();
-  const [scriptCharacterNames, setScriptCharacterNames] = useState<string[]>([]);
-  const [newScriptBox, setNewScriptBox] = useState("");
+  const { scriptCharacterNames, setScriptCharacterNames, newScriptBox, setNewScriptBox } =
+    useScriptContext();
   const [projectName, setProjectName] = useState("");
   const [sceneTitle, setSceneTitle] = useState("");
   const [isNewProject, setIsNewProject] = useState(false);
