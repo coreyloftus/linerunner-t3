@@ -6,11 +6,12 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Switch } from "./ui/switch";
 import { Label } from "./ui/label";
-import { ScriptContext } from "~/app/context";
-import { useContext, useState, useEffect, useMemo } from "react";
+import { useScriptContext } from "~/app/context";
+import { useState, useEffect, useMemo } from "react";
 import { api } from "~/trpc/react";
 import { useToast } from "~/components/ui/use-toast";
 import { useSession } from "next-auth/react";
+import { useShowData } from "~/hooks/useShowData";
 import {
   DndContext,
   closestCenter,
@@ -29,13 +30,6 @@ import {
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { MultiCharacterSelect } from "./ui/multi-character-select";
-
-interface ScriptDataProps {
-  data: {
-    projects: string[];
-    allData: ProjectJSON[];
-  };
-}
 
 interface FormLine {
   id: string;
@@ -62,10 +56,18 @@ interface SortableLineItemProps {
   onRemove: (id: string) => void;
   errors: Record<string, string>;
   warnings: Record<string, string>;
-  characterSuggestion?: string;
   availableCharacters: string[];
 }
 
+// Calculate dynamic height for textarea based on content
+const calculateTextareaRows = (text: string) => {
+  if (!text) return 1;
+  const lines = text.split('\n').length;
+  const estimatedLines = Math.ceil(text.length / 50); // Rough estimate: 50 chars per line
+  return Math.max(lines, Math.min(estimatedLines, 6)); // Min 1, max 6 rows
+};
+
+// Phones stack the line text under the character row; desktop lays it all out in one row
 const SortableLineItem = ({
   line,
   index,
@@ -73,7 +75,6 @@ const SortableLineItem = ({
   onRemove,
   errors,
   warnings,
-  characterSuggestion,
   availableCharacters,
 }: SortableLineItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition } =
@@ -84,194 +85,106 @@ const SortableLineItem = ({
     transition,
   };
 
-  // Calculate dynamic height for textarea based on content
-  const calculateTextareaRows = (text: string) => {
-    if (!text) return 1;
-    const lines = text.split('\n').length;
-    const estimatedLines = Math.ceil(text.length / 50); // Rough estimate: 50 chars per line
-    return Math.max(lines, Math.min(estimatedLines, 6)); // Min 1, max 6 rows
-  };
+  const characterError = errors[`character-${line.id}`];
+  const characterWarning = warnings[`character-${line.id}`];
+  const lineError = errors[`line-${line.id}`];
+  const lineWarning = warnings[`line-${line.id}`];
+  const characterNotes = (characterError ?? characterWarning) && (
+    <>
+      {characterError && <p className="text-xs text-red-400">{characterError}</p>}
+      {characterWarning && (
+        <p className="text-xs text-yellow-400">{characterWarning}</p>
+      )}
+    </>
+  );
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className="rounded-xl border border-border bg-surface-raised/60 p-3"
+      className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-2 rounded-xl border border-border bg-surface-raised/60 p-3 md:grid-cols-12 md:items-start md:gap-3"
     >
-      {/* Mobile Layout */}
-      <div className="md:hidden">
-        {/* Mobile: First Row - Line Number, Character Name, Sung Switch, Remove Button */}
-        <div className="mb-3 flex items-center gap-2">
-          {/* Line Number */}
-          <div className="flex-shrink-0 text-mobile-sm font-medium text-stone-400">
-            #{index + 1}
-          </div>
-          
-          {/* Character Name Input */}
-          <div className="relative flex-1">
-            <MultiCharacterSelect
-              value={line.characters}
-              onChange={(chars) => onUpdate(line.id, "characters", chars)}
-              availableCharacters={availableCharacters}
-              placeholder="Select character(s)"
-              error={!!errors[`character-${line.id}`]}
-              className="min-h-[44px]"
-            />
-          </div>
-
-          {/* Sung Switch */}
-          <div className="flex flex-shrink-0 items-center space-x-1">
-            <Switch
-              checked={line.sung}
-              onCheckedChange={(checked) => onUpdate(line.id, "sung", checked)}
-            />
-            <Label className="text-mobile-xs text-stone-300">Sung</Label>
-          </div>
-
-          {/* Remove Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onRemove(line.id)}
-            className="h-10 w-10 flex-shrink-0 touch-manipulation border-red-600 bg-red-900 p-0 text-red-300 hover:bg-red-800 hover:text-red-200 active:bg-red-800"
-          >
-            ×
-          </Button>
-        </div>
-
-        {/* Mobile: Second Row - Line Text (Full Width with More Space) */}
-        <div className="space-y-1">
-          <Textarea
-            placeholder="Line text"
-            value={line.line}
-            onChange={(e) => onUpdate(line.id, "line", e.target.value)}
-            className={`text-mobile-base min-h-[88px] resize-none border-border bg-surface text-foreground placeholder:text-muted-foreground focus:border-ring ${errors[`line-${line.id}`] ? "border-red-500" : warnings[`line-${line.id}`] ? "border-yellow-500" : ""}`}
-            rows={3}
-          />
-          {errors[`character-${line.id}`] && (
-            <p className="text-xs text-red-400">
-              {errors[`character-${line.id}`]}
-            </p>
-          )}
-          {warnings[`character-${line.id}`] && (
-            <p className="text-xs text-yellow-400">
-              {warnings[`character-${line.id}`]}
-            </p>
-          )}
-          {errors[`line-${line.id}`] && (
-            <p className="text-xs text-red-400">{errors[`line-${line.id}`]}</p>
-          )}
-          {warnings[`line-${line.id}`] && (
-            <p className="text-xs text-yellow-400">
-              {warnings[`line-${line.id}`]}
-            </p>
-          )}
-        </div>
-
-        {/* Drag Handle for Mobile */}
-        <div className="mt-2 flex justify-center">
-          <div
-            className="flex h-6 w-12 cursor-grab touch-manipulation items-center justify-center rounded bg-stone-700 hover:bg-stone-600 active:bg-stone-600"
-            {...attributes}
-            {...listeners}
-          >
-            <div className="text-sm text-stone-400 hover:text-stone-300">⋮⋮</div>
+      {/* Drag handle: a pill under the line on phones, the first column on desktop */}
+      <div className="order-2 col-span-4 mt-2 flex justify-center md:order-none md:col-span-1 md:mt-0">
+        <div
+          className="flex h-6 w-12 cursor-grab touch-manipulation items-center justify-center rounded bg-stone-700 hover:bg-stone-600 active:bg-stone-600 md:h-auto md:w-full md:rounded-none md:bg-transparent md:pt-2 md:hover:bg-transparent md:active:bg-transparent"
+          {...attributes}
+          {...listeners}
+        >
+          <div className="text-sm text-stone-400 hover:text-stone-300 md:text-stone-900 md:hover:text-stone-300 md:dark:text-stone-600 md:dark:hover:text-stone-500">
+            ⋮⋮
           </div>
         </div>
       </div>
 
-      {/* Desktop Layout */}
-      <div className="hidden md:grid md:grid-cols-12 md:items-start md:gap-3">
-        {/* Desktop: Drag Handle */}
-        <div
-          className="col-span-1 flex cursor-grab items-center justify-center pt-2"
-          {...attributes}
-          {...listeners}
+      {/* Line Number */}
+      <div className="text-mobile-sm font-medium text-stone-400 md:col-span-1 md:pt-2 md:text-sm md:font-normal md:text-muted-foreground">
+        <span className="md:hidden">#</span>
+        {index + 1}
+      </div>
+
+      {/* Character Name */}
+      <div className="md:col-span-2 md:space-y-1">
+        <MultiCharacterSelect
+          value={line.characters}
+          onChange={(chars) => onUpdate(line.id, "characters", chars)}
+          availableCharacters={availableCharacters}
+          placeholder="Select character(s)"
+          error={!!characterError}
+          className="min-h-[44px] md:min-h-[36px]"
+        />
+        {characterNotes && (
+          <div className="hidden space-y-1 md:block">{characterNotes}</div>
+        )}
+      </div>
+
+      {/* Line Text: its own full-width row on phones */}
+      <div className="order-1 col-span-4 mt-3 space-y-1 md:order-none md:col-span-6 md:mt-0">
+        <Textarea
+          placeholder="Line text"
+          value={line.line}
+          onChange={(e) => onUpdate(line.id, "line", e.target.value)}
+          className={`h-[88px] resize-none border-border bg-surface text-foreground placeholder:text-muted-foreground focus:border-ring md:h-auto ${lineError ? "border-red-500" : lineWarning ? "border-yellow-500" : ""}`}
+          rows={calculateTextareaRows(line.line)}
+        />
+        {characterNotes && (
+          <div className="space-y-1 md:hidden">{characterNotes}</div>
+        )}
+        {lineError && <p className="text-xs text-red-400">{lineError}</p>}
+        {lineWarning && <p className="text-xs text-yellow-400">{lineWarning}</p>}
+      </div>
+
+      {/* Sung Switch */}
+      <div className="flex items-center gap-1 md:col-span-1 md:flex-col md:pt-2">
+        <Switch
+          checked={line.sung}
+          onCheckedChange={(checked) => onUpdate(line.id, "sung", checked)}
+        />
+        <Label className="text-mobile-xs text-stone-300 md:text-xs md:text-muted-foreground">
+          Sung
+        </Label>
+      </div>
+
+      {/* Remove Button */}
+      <div className="md:col-span-1 md:pt-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onRemove(line.id)}
+          className="h-10 w-10 touch-manipulation border-red-600 bg-red-900 p-0 text-red-300 hover:bg-red-800 hover:text-red-200 active:bg-red-800 md:h-8 md:w-8 md:dark:border-red-600 md:dark:bg-red-900 md:dark:text-red-300 md:dark:hover:bg-red-800 md:dark:hover:text-red-200"
         >
-          <div className="text-sm text-stone-900 hover:text-stone-300 dark:text-stone-600 dark:hover:text-stone-500">
-            ⋮⋮
-          </div>
-        </div>
-
-        {/* Desktop: Line Number */}
-        <div className="col-span-1 pt-2 text-sm text-muted-foreground">
-          {index + 1}
-        </div>
-
-        {/* Desktop: Character Name */}
-        <div className="col-span-2 space-y-1">
-          <MultiCharacterSelect
-            value={line.characters}
-            onChange={(chars) => onUpdate(line.id, "characters", chars)}
-            availableCharacters={availableCharacters}
-            placeholder="Select character(s)"
-            error={!!errors[`character-${line.id}`]}
-            className="min-h-[36px]"
-          />
-          {errors[`character-${line.id}`] && (
-            <p className="text-xs text-red-400">
-              {errors[`character-${line.id}`]}
-            </p>
-          )}
-          {warnings[`character-${line.id}`] && (
-            <p className="text-xs text-yellow-400">
-              {warnings[`character-${line.id}`]}
-            </p>
-          )}
-        </div>
-
-        {/* Desktop: Line Text with Dynamic Height */}
-        <div className="col-span-6 space-y-1">
-          <Textarea
-            placeholder="Line text"
-            value={line.line}
-            onChange={(e) => onUpdate(line.id, "line", e.target.value)}
-            className={`text-sm resize-none border-border bg-surface text-foreground placeholder:text-muted-foreground focus:border-ring ${errors[`line-${line.id}`] ? "border-red-500" : warnings[`line-${line.id}`] ? "border-yellow-500" : ""}`}
-            rows={calculateTextareaRows(line.line)}
-          />
-          {errors[`line-${line.id}`] && (
-            <p className="text-xs text-red-400">{errors[`line-${line.id}`]}</p>
-          )}
-          {warnings[`line-${line.id}`] && (
-            <p className="text-xs text-yellow-400">
-              {warnings[`line-${line.id}`]}
-            </p>
-          )}
-        </div>
-
-        {/* Desktop: Sung Checkbox */}
-        <div className="col-span-1 flex items-center justify-center pt-2">
-          <div className="flex flex-col items-center space-y-1">
-            <Switch
-              checked={line.sung}
-              onCheckedChange={(checked) => onUpdate(line.id, "sung", checked)}
-            />
-            <Label className="text-xs text-muted-foreground">
-              Sung
-            </Label>
-          </div>
-        </div>
-
-        {/* Desktop: Remove Button */}
-        <div className="col-span-1 pt-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onRemove(line.id)}
-            className="h-8 w-8 border-red-600 bg-red-900 p-0 text-red-300 hover:bg-red-800 hover:text-red-200 dark:border-red-600 dark:bg-red-900 dark:text-red-300 dark:hover:bg-red-800 dark:hover:text-red-200"
-          >
-            ×
-          </Button>
-        </div>
+          ×
+        </Button>
       </div>
     </div>
   );
 };
 
-export const ScriptData = ({ data }: ScriptDataProps) => {
+export const ScriptData = () => {
   const { data: session } = useSession();
-  const { selectedProject, selectedScene, selectedCharacter } =
-    useContext(ScriptContext);
+  const { selectedProject, selectedScene } = useScriptContext();
+  const { scene } = useShowData();
+  const utils = api.useUtils();
   const { toast } = useToast();
 
   const [formData, setFormData] = useState<FormData>({
@@ -280,12 +193,11 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
     lines: [],
   });
   const [originalData, setOriginalData] = useState<FormData | null>(null);
-  const [hasChanges, setHasChanges] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [warnings, setWarnings] = useState<Record<string, string>>({});
-  const [characterSuggestions, setCharacterSuggestions] = useState<
-    Record<string, string>
-  >({});
+  const hasChanges =
+    originalData !== null &&
+    JSON.stringify(formData) !== JSON.stringify(originalData);
 
   // JSON editor mode
   const [editorMode, setEditorMode] = useState<"form" | "json">("form");
@@ -306,72 +218,9 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
     return [...new Set(allCharacters)].filter(Boolean).sort();
   }, [formData.lines]);
 
-  const { data: localData } = api.scriptData.getAll.useQuery(
-    { dataSource: "local" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch public data (always available)
-  const { data: publicData, refetch } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch shared data (only if authenticated)
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch user data (only if authenticated)
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Determine which data source to use based on selected project source
-  const getCurrentData = () => {
-    if (!selectedProject) return data;
-
-    switch (selectedProject.source) {
-      case "local":
-        return localData ?? data;
-      case "public":
-        return publicData ?? data;
-      case "shared":
-        return sharedData ?? data;
-      case "user":
-        return userData ?? data;
-      default:
-        return data;
-    }
-  };
-
-  const currentData = getCurrentData();
-
-  // Only find script if a project and scene are selected (character not needed to edit)
+  // Only the user's own shows can be saved
   const script =
-    selectedProject && selectedScene
-      ? currentData.allData
-          .find((project) => project.project === selectedProject.name)
-          ?.scenes.find((scene) => scene.title === selectedScene)
-      : null;
+    selectedProject?.source === "user" && selectedScene ? scene : undefined;
 
   // Convert form data to JSON for the editor
   const formDataToJson = (fd: FormData): string => {
@@ -434,20 +283,10 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
       setOriginalData(newFormData);
       setJsonText(formDataToJson(newFormData));
       setJsonError(null);
-      setHasChanges(false);
       setErrors({});
       setWarnings({});
-      setCharacterSuggestions({});
     }
   }, [script, selectedProject, selectedScene]);
-
-  // Track changes
-  useEffect(() => {
-    if (originalData) {
-      const changed = JSON.stringify(formData) !== JSON.stringify(originalData);
-      setHasChanges(changed);
-    }
-  }, [formData, originalData]);
 
   // Sync JSON text when form data changes (if in form mode)
   useEffect(() => {
@@ -502,9 +341,8 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
           description: data.message,
         });
         setOriginalData(formData);
-        setHasChanges(false);
-        // Refetch the data to show the updated script
-        void refetch();
+        // Refetch the user's shows to show the updated script
+        void utils.scriptData.getAll.invalidate({ dataSource: "firestore" });
       } else {
         toast({
           title: "Error",
@@ -524,70 +362,6 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
 
   // Utility functions
   const generateId = () => `line-${Date.now()}-${Math.random()}`;
-
-  const standardizeCharacterName = (name: string): string => {
-    // Only trim whitespace, preserve original case (e.g., "CP" stays "CP")
-    return name.trim();
-  };
-
-  const findSimilarCharacters = (inputName: string): string | undefined => {
-    if (!inputName.trim()) return undefined;
-
-    const standardizedInput = standardizeCharacterName(inputName);
-    const existingCharacters = [
-      ...new Set(
-        formData.lines.flatMap((line) => line.characters.map((c) => c.trim())).filter(Boolean),
-      ),
-    ];
-
-    // Simple similarity check - could be enhanced with fuzzy matching
-    for (const existing of existingCharacters) {
-      const standardizedExisting = standardizeCharacterName(existing);
-      if (standardizedExisting !== standardizedInput) {
-        // Check for simple variations
-        if (
-          standardizedExisting
-            .toLowerCase()
-            .includes(standardizedInput.toLowerCase()) ||
-          standardizedInput
-            .toLowerCase()
-            .includes(standardizedExisting.toLowerCase()) ||
-          levenshteinDistance(
-            standardizedInput.toLowerCase(),
-            standardizedExisting.toLowerCase(),
-          ) <= 2
-        ) {
-          return standardizedExisting;
-        }
-      }
-    }
-    return undefined;
-  };
-
-  // Simple Levenshtein distance for character name similarity
-  const levenshteinDistance = (str1: string, str2: string): number => {
-    const matrix: number[][] = [];
-    for (let i = 0; i <= str2.length; i++) {
-      matrix[i] = [i];
-    }
-    for (let j = 0; j <= str1.length; j++) {
-      matrix[0]![j] = j;
-    }
-    for (let i = 1; i <= str2.length; i++) {
-      for (let j = 1; j <= str1.length; j++) {
-        if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
-          matrix[i]![j] = matrix[i - 1]![j - 1]!;
-        } else {
-          matrix[i]![j] = Math.min(
-            matrix[i - 1]![j - 1]! + 1,
-            matrix[i]![j - 1]! + 1,
-            matrix[i - 1]![j]! + 1,
-          );
-        }
-      }
-    }
-    return matrix[str2.length]![str1.length]!;
-  };
 
   const findExactDuplicateLines = (): string[] => {
     const lineTexts = formData.lines.map((line) => line.line.trim());
@@ -659,26 +433,14 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
           ? {
               ...line,
               [field]:
+                // Trim names but keep their case ("CP" stays "CP")
                 field === "characters" && Array.isArray(value)
-                  ? value.map(standardizeCharacterName)
+                  ? value.map((name) => name.trim())
                   : value,
             }
           : line,
       ),
     }));
-
-    // Update character suggestions when characters field changes
-    if (field === "characters" && Array.isArray(value) && value.length > 0) {
-      // Check the first character for suggestions
-      const firstChar = value[0];
-      if (firstChar) {
-        const suggestion = findSimilarCharacters(firstChar);
-        setCharacterSuggestions((prev) => ({
-          ...prev,
-          [id]: suggestion ?? "",
-        }));
-      }
-    }
 
     // Trigger validation to show duplicate warnings in real-time
     if (field === "line" && typeof value === "string") {
@@ -721,12 +483,6 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
       ...prev,
       lines: prev.lines.filter((line) => line.id !== id),
     }));
-    // Remove any character suggestions for the removed line
-    setCharacterSuggestions((prev) => {
-      const newSuggestions = { ...prev };
-      delete newSuggestions[id];
-      return newSuggestions;
-    });
   };
 
   const handleSave = () => {
@@ -741,34 +497,26 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
 
     if (!script || !selectedProject || !selectedScene) return;
 
-    try {
-      // Convert form data back to the expected format
-      const updatedScene = {
-        title: formData.sceneTitle,
-        lines: formData.lines.map((line) => ({
-          characters: line.characters,
-          line: line.line,
-          sung: line.sung,
-        })),
-      };
+    // Convert form data back to the expected format
+    const updatedScene = {
+      title: formData.sceneTitle,
+      lines: formData.lines.map((line) => ({
+        characters: line.characters,
+        line: line.line,
+        sung: line.sung,
+      })),
+    };
 
-      const updatedScript: ProjectJSON = {
-        project: formData.projectName,
-        scenes: [updatedScene],
-      };
+    const updatedScript: ProjectJSON = {
+      project: formData.projectName,
+      scenes: [updatedScene],
+    };
 
-      updateScriptMutation.mutate({
-        projectName: selectedProject.name, // Use original project name for lookup
-        sceneTitle: selectedScene, // Use original scene title for lookup
-        updatedScript: updatedScript,
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to save script data.",
-        variant: "destructive",
-      });
-    }
+    updateScriptMutation.mutate({
+      projectName: selectedProject.name, // Use original project name for lookup
+      sceneTitle: selectedScene, // Use original scene title for lookup
+      updatedScript: updatedScript,
+    });
   };
 
   // If user is not authenticated, show message
@@ -813,7 +561,7 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
           {!script ? (
             <div className="flex h-full items-center justify-center text-center">
               <p className="font-script text-muted-foreground">
-                Choose a scene from the Library to start editing.
+                Choose one of your scenes from the Library to start editing.
               </p>
             </div>
           ) : (
@@ -927,7 +675,6 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
                               onRemove={removeLine}
                               errors={errors}
                               warnings={warnings}
-                              characterSuggestion={characterSuggestions[line.id]}
                               availableCharacters={availableCharacters}
                             />
                           ))}

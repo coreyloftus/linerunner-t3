@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { api } from "~/trpc/react";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { selectionQuery, showKey } from "~/lib/sources";
 
 // Remembers the character a signed-in user plays in each show, and fills it in when they reopen that show
@@ -14,7 +14,7 @@ export function useMyCharacter() {
   const signedIn = status === "authenticated";
   const utils = api.useUtils();
   const { selectedProject, selectedCharacter, setSelectedCharacter, selectedScene } =
-    useContext(ScriptContext);
+    useScriptContext();
 
   const { data: myCharacters } = api.lastSpot.myCharacters.useQuery(undefined, {
     enabled: signedIn,
@@ -63,7 +63,7 @@ export function useMyCharacter() {
 export function usePickCharacter() {
   const router = useRouter();
   const { selectedProject, selectedScene, setSelectedCharacter } =
-    useContext(ScriptContext);
+    useScriptContext();
 
   return useCallback(
     (character: string) => {

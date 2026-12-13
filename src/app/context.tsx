@@ -3,21 +3,21 @@ import React, {
   createContext,
   type Dispatch,
   type SetStateAction,
+  useContext,
   useState,
   type ReactNode,
   useEffect,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { type GetAllResponse } from "~/server/api/routers/scriptData";
 import {
   defaultPreferences,
   loadPreferences,
   savePreferences,
+  type DisplayPreferences,
   type LayoutPreferences,
   type MelodyPreferences,
   type PlaybackPreferences,
 } from "~/lib/preferences";
-import { type DataSource } from "~/lib/sources";
 
 // Project source types for distinguishing projects with the same name
 export type ProjectSource = "public" | "shared" | "user" | "local";
@@ -34,14 +34,7 @@ interface ScriptContextProps {
   setSelectedScene: Dispatch<SetStateAction<string>>;
   selectedCharacter: string;
   setSelectedCharacter: Dispatch<SetStateAction<string>>;
-  userConfig: UserConfig;
-  setUserConfig: Dispatch<SetStateAction<UserConfig>>;
-  gameMode: "navigate" | "linerun";
-  setGameMode: Dispatch<SetStateAction<"navigate" | "linerun">>;
   queryParams: Record<string, string>;
-  setQueryParams: Dispatch<SetStateAction<Record<string, string>>>;
-  allProjects: GetAllResponse;
-  setAllProjects: Dispatch<SetStateAction<GetAllResponse>>;
   // Theme state
   theme: ThemePreference;
   setTheme: Dispatch<SetStateAction<ThemePreference>>;
@@ -55,15 +48,8 @@ interface ScriptContextProps {
   setWordIndex: Dispatch<SetStateAction<number>>;
   playScene: boolean;
   setPlayScene: Dispatch<SetStateAction<boolean>>;
-  awaitingInput: boolean;
-  setAwaitingInput: Dispatch<SetStateAction<boolean>>;
   currentLineSplit: string[];
   setCurrentLineSplit: Dispatch<SetStateAction<string[]>>;
-  // Script creation state
-  scriptCharacterNames: string[];
-  setScriptCharacterNames: Dispatch<SetStateAction<string[]>>;
-  newScriptBox: string;
-  setNewScriptBox: Dispatch<SetStateAction<string>>;
   isAdmin: boolean;
   setIsAdmin: Dispatch<SetStateAction<boolean>>;
   // Display preferences
@@ -83,112 +69,24 @@ interface ScriptContextProps {
   setSpeechMatchEnabled: Dispatch<SetStateAction<boolean>>;
 }
 
-type UserConfig = {
-  dataSource: DataSource;
-};
-
-// Color presets for line styling
-export type ColorPreset =
-  | "default"
-  | "violet-400"
-  | "blue-400"
-  | "emerald-400"
-  | "rose-400"
-  | "amber-400"
-  | "cyan-400"
-  | "stone-400";
-
-// Display preferences for customizing script appearance
-export interface DisplayPreferences {
-  ownCharacterColor: ColorPreset;
-  otherCharacterColor: ColorPreset;
-  sharedLineColor: ColorPreset;
-  fontSize: number; // percentage: 75-300
-}
-
-const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
-  ownCharacterColor: "default",
-  otherCharacterColor: "default",
-  sharedLineColor: "violet-400",
-  fontSize: 100,
-};
-
-// Create the context with default values
 export type ThemePreference = "system" | "light" | "dark";
 
-export const ScriptContext = createContext<ScriptContextProps>({
-  selectedProject: null,
-  setSelectedProject: () => null,
-  selectedScene: "",
-  setSelectedScene: () => "",
-  selectedCharacter: "",
-  setSelectedCharacter: () => "",
-  userConfig: {
-    dataSource: "public",
-  },
-  gameMode: "linerun",
-  setUserConfig: () => ({
-    dataSource: "public",
-  }),
-  setGameMode: () => "linerun",
-  queryParams: {},
-  setQueryParams: () => ({}),
-  allProjects: { projects: [], allData: [] },
-  setAllProjects: () => ({ projects: [], allData: [] }),
-  // Theme defaults
-  theme: "system",
-  setTheme: () => "system",
-  // Script playback state defaults
-  currentLineIndex: 0,
-  setCurrentLineIndex: () => 0,
-  pendingLineIndex: null,
-  setPendingLineIndex: () => null,
-  wordIndex: 0,
-  setWordIndex: () => 0,
-  playScene: false,
-  setPlayScene: () => false,
-  awaitingInput: false,
-  setAwaitingInput: () => false,
-  currentLineSplit: [],
-  setCurrentLineSplit: () => [],
-  // Script creation state defaults
-  scriptCharacterNames: [],
-  setScriptCharacterNames: () => [],
-  newScriptBox: "",
-  setNewScriptBox: () => "",
-  isAdmin: false,
-  setIsAdmin: () => false,
-  // Display preferences defaults
-  displayPreferences: DEFAULT_DISPLAY_PREFERENCES,
-  setDisplayPreferences: () => DEFAULT_DISPLAY_PREFERENCES,
-  // Playback preferences defaults
-  playbackPreferences: defaultPreferences().playback,
-  setPlaybackPreferences: () => defaultPreferences().playback,
-  // Layout preferences defaults
-  layoutPreferences: defaultPreferences().layout,
-  setLayoutPreferences: () => defaultPreferences().layout,
-  // Melody preferences defaults
-  melodyPreferences: defaultPreferences().melody,
-  setMelodyPreferences: () => defaultPreferences().melody,
-  // Speech matching defaults
-  speechMatchEnabled: false,
-  setSpeechMatchEnabled: () => false,
-});
+const DEFAULTS = defaultPreferences();
+
+const ScriptContext = createContext<ScriptContextProps | null>(null);
+
+export function useScriptContext() {
+  const context = useContext(ScriptContext);
+  if (!context) throw new Error("useScriptContext must be used inside ScriptProvider");
+  return context;
+}
 
 export const ScriptProvider = ({ children }: { children: ReactNode }) => {
   const [selectedProject, setSelectedProject] = useState<SelectedProject | null>(null);
   const [selectedScene, setSelectedScene] = useState<string>("");
   const [selectedCharacter, setSelectedCharacter] = useState<string>("");
-  const [userConfig, setUserConfig] = useState<UserConfig>({
-    dataSource: "public",
-  });
-  const [gameMode, setGameMode] = useState<"navigate" | "linerun">("linerun");
-  const [queryParams, setQueryParams] = useState({});
+  const [queryParams, setQueryParams] = useState<Record<string, string>>({});
   const searchParams = useSearchParams();
-  const [allProjects, setAllProjects] = useState<GetAllResponse>({
-    projects: [],
-    allData: [],
-  });
 
   // Theme preference; "system" is stored as no localStorage entry
   const [theme, setTheme] = useState<ThemePreference>(() => {
@@ -204,25 +102,14 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
   );
   const [wordIndex, setWordIndex] = useState<number>(0);
   const [playScene, setPlayScene] = useState<boolean>(false);
-  const [awaitingInput, setAwaitingInput] = useState<boolean>(false);
   const [currentLineSplit, setCurrentLineSplit] = useState<string[]>([]);
-
-  // Script creation state
-  const [scriptCharacterNames, setScriptCharacterNames] = useState<string[]>(
-    [],
-  );
-  const [newScriptBox, setNewScriptBox] = useState<string>("");
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
   // Preferences hydrate after mount so the server render matches the first client render.
-  const [displayPreferences, setDisplayPreferences] =
-    useState<DisplayPreferences>(DEFAULT_DISPLAY_PREFERENCES);
-  const [playbackPreferences, setPlaybackPreferences] =
-    useState<PlaybackPreferences>(defaultPreferences().playback);
-  const [layoutPreferences, setLayoutPreferences] =
-    useState<LayoutPreferences>(defaultPreferences().layout);
-  const [melodyPreferences, setMelodyPreferences] =
-    useState<MelodyPreferences>(defaultPreferences().melody);
+  const [displayPreferences, setDisplayPreferences] = useState(DEFAULTS.display);
+  const [playbackPreferences, setPlaybackPreferences] = useState(DEFAULTS.playback);
+  const [layoutPreferences, setLayoutPreferences] = useState(DEFAULTS.layout);
+  const [melodyPreferences, setMelodyPreferences] = useState(DEFAULTS.melody);
   const [speechMatchEnabled, setSpeechMatchEnabled] = useState(false);
   const [prefsHydrated, setPrefsHydrated] = useState(false);
 
@@ -284,14 +171,7 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
         setSelectedScene,
         selectedCharacter,
         setSelectedCharacter,
-        setUserConfig,
-        userConfig,
-        gameMode,
-        setGameMode,
         queryParams,
-        setQueryParams,
-        allProjects,
-        setAllProjects,
         // Theme state
         theme,
         setTheme,
@@ -304,15 +184,8 @@ export const ScriptProvider = ({ children }: { children: ReactNode }) => {
         setWordIndex,
         playScene,
         setPlayScene,
-        awaitingInput,
-        setAwaitingInput,
         currentLineSplit,
         setCurrentLineSplit,
-        // Script creation state
-        scriptCharacterNames,
-        setScriptCharacterNames,
-        newScriptBox,
-        setNewScriptBox,
         isAdmin,
         setIsAdmin,
         // Display preferences

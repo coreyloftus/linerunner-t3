@@ -1,8 +1,7 @@
 "use client";
 
-import { useContext } from "react";
 import { FiMinus, FiPlus } from "react-icons/fi";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import type { PlaybackPreferences } from "~/lib/preferences";
 import { Label } from "./ui/label";
 import { Switch } from "./ui/switch";
@@ -51,7 +50,7 @@ function Stepper({
 }
 
 export function PlaybackSettings() {
-  const { playbackPreferences, setPlaybackPreferences } = useContext(ScriptContext);
+  const { playbackPreferences, setPlaybackPreferences } = useScriptContext();
 
   const setPlayback = (patch: Partial<PlaybackPreferences>) => {
     setPlaybackPreferences((prev) => ({ ...prev, ...patch }));

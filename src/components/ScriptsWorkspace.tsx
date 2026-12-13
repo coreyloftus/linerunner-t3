@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { SidebarButton } from "./shell/chrome";
 import {
   FaPlay,
@@ -11,10 +11,10 @@ import {
   FaCopy,
 } from "react-icons/fa6";
 import { type ProjectJSON } from "~/server/api/routers/scriptData";
-import { ScriptContext, type ProjectSource } from "~/app/context";
-import { api } from "~/trpc/react";
+import { useScriptContext, type ProjectSource } from "~/app/context";
 import { LOCAL_SOURCE_ENABLED } from "~/lib/sources";
 import { useMyShows } from "~/hooks/useMyShows";
+import { useShowData } from "~/hooks/useShowData";
 import { useOpenShow } from "~/hooks/useOpenShow";
 import { Button } from "./ui/button";
 import { ScriptData } from "./ScriptData";
@@ -64,7 +64,7 @@ export function ScriptsWorkspace({
   onPractice,
   initialView = "library",
 }: ScriptsWorkspaceProps) {
-  const { selectedProject, selectedScene } = useContext(ScriptContext);
+  const { selectedProject, selectedScene } = useScriptContext();
   const openShow = useOpenShow();
   const [view, setView] = useState<WorkspaceView>(initialView);
   const [expandedShow, setExpandedShow] = useState<string | null>(null);
@@ -74,15 +74,8 @@ export function ScriptsWorkspace({
   } | null>(null);
   const { signedIn, sessionLoading, shows: myShows, isEmpty } = useMyShows();
 
-  const { data: localData } = api.scriptData.getAll.useQuery(
-    { dataSource: "local" },
-    { enabled: LOCAL_SOURCE_ENABLED, refetchOnWindowFocus: false },
-  );
-  const { data: publicData } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    { refetchOnWindowFocus: false },
-  );
-  const publicShows = (publicData?.allData ?? data.allData).map((project) => ({
+  const { bySource } = useShowData(data);
+  const publicShows = (bySource.public?.allData ?? []).map((project) => ({
     project,
     source: "public" as const,
   }));
@@ -100,7 +93,7 @@ export function ScriptsWorkspace({
     sections.push({
       key: "local",
       title: "On this machine",
-      shows: (localData?.allData ?? []).map((project) => ({
+      shows: (bySource.local?.allData ?? []).map((project) => ({
         project,
         source: "local" as const,
       })),
@@ -313,20 +306,22 @@ export function ScriptsWorkspace({
                                             Practice
                                           </span>
                                         </Button>
-                                        <Button
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() =>
-                                            handleEdit(show, scene.title)
-                                          }
-                                          className="gap-1.5"
-                                          aria-label={`Edit ${scene.title}`}
-                                        >
-                                          <FaPen className="h-3 w-3" />
-                                          <span className="hidden iphone:inline">
-                                            Edit
-                                          </span>
-                                        </Button>
+                                        {source === "user" && (
+                                          <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                              handleEdit(show, scene.title)
+                                            }
+                                            className="gap-1.5"
+                                            aria-label={`Edit ${scene.title}`}
+                                          >
+                                            <FaPen className="h-3 w-3" />
+                                            <span className="hidden iphone:inline">
+                                              Edit
+                                            </span>
+                                          </Button>
+                                        )}
                                       </div>
                                     </li>
                                   );
@@ -344,7 +339,7 @@ export function ScriptsWorkspace({
           </div>
         )}
 
-        {view === "editor" && <ScriptData data={data} />}
+        {view === "editor" && <ScriptData />}
         {view === "new" && <AddScriptDoc onSaved={handleSaved} />}
       </div>
       {sharing && (

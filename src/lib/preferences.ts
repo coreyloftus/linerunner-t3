@@ -1,5 +1,3 @@
-import type { DisplayPreferences } from "~/app/context";
-
 const PREFS_KEY = "linerunner-preferences";
 
 const COLOR_PRESETS = [
@@ -12,6 +10,17 @@ const COLOR_PRESETS = [
   "cyan-400",
   "stone-400",
 ] as const;
+
+// Color presets for line styling
+export type ColorPreset = (typeof COLOR_PRESETS)[number];
+
+// Display preferences for customizing script appearance
+export interface DisplayPreferences {
+  ownCharacterColor: ColorPreset;
+  otherCharacterColor: ColorPreset;
+  sharedLineColor: ColorPreset;
+  fontSize: number; // percentage: 75-300
+}
 
 export interface PlaybackPreferences {
   autoAdvanceOthers: boolean;
@@ -86,7 +95,7 @@ function clamp(value: unknown, min: number, max: number, fallback: number) {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-function isColor(value: unknown): value is DisplayPreferences["ownCharacterColor"] {
+function isColor(value: unknown): value is ColorPreset {
   return (
     typeof value === "string" &&
     (COLOR_PRESETS as readonly string[]).includes(value)

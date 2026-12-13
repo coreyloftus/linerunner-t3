@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useContext } from "react";
+import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { ScriptContext, type ProjectSource } from "~/app/context";
+import { useScriptContext, type ProjectSource } from "~/app/context";
 import { selectionQuery } from "~/lib/sources";
 
 // Opens a show at a scene and keeps the URL in step; the remembered character fills in after
 export function useOpenShow() {
   const router = useRouter();
   const { setSelectedProject, setSelectedScene, setSelectedCharacter } =
-    useContext(ScriptContext);
+    useScriptContext();
 
   return useCallback(
     (name: string, source: ProjectSource, scene: string) => {

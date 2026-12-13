@@ -1,5 +1,6 @@
-import { useContext, useEffect, useRef } from "react";
-import { ScriptContext, type ColorPreset } from "~/app/context";
+import { useEffect, useRef } from "react";
+import { useScriptContext } from "~/app/context";
+import { type ColorPreset } from "~/lib/preferences";
 import { LineAudioButton } from "./LineAudioButton";
 
 interface CharacterLineDisplayProps {
@@ -65,7 +66,7 @@ export const CharacterLineDisplay = ({
   showAll = false,
 }: CharacterLineDisplayProps) => {
   const lines = script?.lines ?? [];
-  const { displayPreferences } = useContext(ScriptContext);
+  const { displayPreferences } = useScriptContext();
   const currentRef = useRef<HTMLLIElement | null>(null);
 
   // Get color class based on line type (uses character color preferences)
