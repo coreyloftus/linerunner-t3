@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { saveAs } from "file-saver";
 import { FiMinus, FiPlus } from "react-icons/fi";
 import { FaPlay, FaPause, FaStop, FaPen, FaDownload, FaTrash, FaRepeat, FaSliders } from "react-icons/fa6";
@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import { renderWav, useMelodyPlayer } from "~/hooks/useMelodyPlayer";
 import { MelodyPanel } from "./MelodyPanel";
 import { groupByMeasure, melodyParts, withMainPart, type Melody } from "~/lib/melody";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import {
   clampStaffScale,
   STAFF_SCALE_MAX,
@@ -67,7 +67,7 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
   const others = useMemo(() => (melody.otherParts ?? []).map((p) => p.notes), [melody.otherParts]);
   const othersVelocity = othersMix === "soft" ? SOFT_VELOCITY : 1;
   const player = useMelodyPlayer(melody, others, othersVelocity);
-  const { melodyPreferences, setMelodyPreferences, displayPreferences } = useContext(ScriptContext);
+  const { melodyPreferences, setMelodyPreferences, displayPreferences } = useScriptContext();
   const { view, staffScale } = melodyPreferences;
   const measures = useMemo(() => groupByMeasure(melody.notes), [melody.notes]);
   const measureNumbers = measures.map(([m]) => m);

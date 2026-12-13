@@ -1,7 +1,7 @@
 "use client";
 import NewScriptSelect from "./NewScriptSelect";
 import { Button } from "./ui/button";
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IoClose } from "react-icons/io5";
 import {
   FaAnglesLeft,
@@ -9,14 +9,14 @@ import {
   FaChevronRight,
   FaSliders,
 } from "react-icons/fa6";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { APP_MODES, type AppMode } from "~/lib/app-mode";
 import { DESKTOP_QUERY } from "~/lib/breakpoints";
 import { AuthButton } from "./AuthButton";
 import { Label } from "./ui/label";
 import { Switch } from "./ui/switch";
 import { RefreshButton } from "./ui/refresh-button";
-import { useScriptData } from "~/hooks/useScriptData";
+import { api } from "~/trpc/react";
 import { ThemeToggle } from "./ui/theme-toggle";
 import { DisplaySettings } from "./DisplaySettings";
 import { PlaybackSettings } from "./PlaybackSettings";
@@ -63,13 +63,12 @@ export function SidebarClient({
   onMobileOpenChange,
 }: SidebarClientProps) {
   const {
-    userConfig,
     isAdmin,
     speechMatchEnabled,
     setSpeechMatchEnabled,
     layoutPreferences,
     setLayoutPreferences,
-  } = useContext(ScriptContext);
+  } = useScriptContext();
   const sidebarRef = useRef<HTMLElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   useDrawerSwipe({
@@ -79,12 +78,16 @@ export function SidebarClient({
     backdropRef,
   });
 
-  // Get refresh functionality from the optimized hook
-  const { refreshData, isLoading: isDataLoading } = useScriptData({
-    dataSource: userConfig.dataSource,
-    enableAutoRefresh: false,
-    cacheTime: 1000 * 60 * 60 * 24, // 24 hours cache
-  });
+  const utils = api.useUtils();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshData = async () => {
+    setRefreshing(true);
+    try {
+      await utils.scriptData.getAll.invalidate();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // Escape closes the phone drawer; it does nothing on desktop
   useEffect(() => {
@@ -97,38 +100,6 @@ export function SidebarClient({
     document.addEventListener("keydown", handleEscapeKey);
     return () => {
       document.removeEventListener("keydown", handleEscapeKey);
-    };
-  }, [mobileOpen, onMobileOpenChange]);
-
-  // Handle click outside the phone drawer
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (!mobileOpen || isDesktop()) return;
-      const target = event.target as Element;
-
-      // Check if click is on sidebar
-      const isOnSidebar = sidebarRef.current?.contains(target);
-
-      // Check if click is on any dropdown content (Select components)
-      const isOnDropdown =
-        target.closest("[data-radix-popper-content-wrapper]") !== null;
-      const isOnSelectTrigger = target.closest("[data-radix-trigger]") !== null;
-      const isOnSelectContent = target.closest("[data-radix-content]") !== null;
-
-      // Only close sidebar if click is outside sidebar and not on any dropdown
-      if (
-        !isOnSidebar &&
-        !isOnDropdown &&
-        !isOnSelectTrigger &&
-        !isOnSelectContent
-      ) {
-        onMobileOpenChange(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [mobileOpen, onMobileOpenChange]);
 
@@ -299,21 +270,6 @@ export function SidebarClient({
                     aria-label="Toggle speech match"
                   />
                 </div>
-                <div className="flex items-center justify-between gap-3 opacity-60">
-                  <div>
-                    <Label className="text-base desk:text-sm">
-                      Partner voice
-                    </Label>
-                    <p className="text-sm text-muted-foreground desk:text-xs">
-                      Coming soon
-                    </p>
-                  </div>
-                  <Switch
-                    checked={false}
-                    disabled
-                    aria-label="Partner voice (coming soon)"
-                  />
-                </div>
               </SettingsGroup>
 
               <SettingsGroup title="Display">
@@ -352,8 +308,8 @@ export function SidebarClient({
                       Refresh Data
                     </Label>
                     <RefreshButton
-                      onClick={refreshData}
-                      isLoading={isDataLoading}
+                      onClick={() => void refreshData()}
+                      isLoading={refreshing}
                       size="sm"
                       className="min-h-[44px] min-w-[44px] touch-manipulation"
                     />

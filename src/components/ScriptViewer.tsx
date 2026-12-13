@@ -1,12 +1,10 @@
 "use client";
-import { useContext } from "react";
 import { SidebarButton } from "./shell/chrome";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { type ProjectJSON } from "../server/api/routers/scriptData";
 import { Textarea } from "./ui/textarea";
-import { api } from "~/trpc/react";
-import { useSession } from "next-auth/react";
 import { useRestoreLine } from "~/hooks/useLastSpot";
+import { useShowData } from "~/hooks/useShowData";
 
 interface ScriptViewerProps {
   data: {
@@ -16,72 +14,14 @@ interface ScriptViewerProps {
 }
 
 export default function ScriptViewer({ data }: ScriptViewerProps) {
-  const { data: session } = useSession();
   const {
-    selectedProject,
-    selectedScene,
     currentLineIndex,
     wordIndex,
     playScene,
     currentLineSplit,
-  } = useContext(ScriptContext);
+  } = useScriptContext();
 
-  const { data: localData } = api.scriptData.getAll.useQuery(
-    { dataSource: "local" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-    },
-  );
-
-  // Fetch public, shared, and user data
-  const { data: publicData } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-    },
-  );
-
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-    },
-  );
-
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-    },
-  );
-
-  // Determine which data to use based on selected project source
-  const getCurrentData = () => {
-    if (!selectedProject) return data;
-
-    switch (selectedProject.source) {
-      case "local":
-        return localData ?? data;
-      case "public":
-        return publicData ?? data;
-      case "shared":
-        return sharedData ?? data;
-      case "user":
-        return userData ?? data;
-      default:
-        return data;
-    }
-  };
-
-  const currentData = getCurrentData();
-
-  const script = currentData.allData
-    .find((project) => project.project === selectedProject?.name)
-    ?.scenes.find((scene) => scene.title === selectedScene);
+  const { scene: script } = useShowData(data);
   useRestoreLine(script?.lines.length ?? 0);
 
   const formatScriptForDisplay = () => {

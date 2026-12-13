@@ -68,7 +68,7 @@ interface SceneJSON {
 - `src/app/page.tsx` - Main app with tabbed interface (Line Runner, Line Viewer, Script Data, Add Script)
 - `src/app/context.tsx` - Global state management via React Context
 - `src/components/` - Reusable UI components
-- `src/hooks/useScriptData.ts` - Custom hook for data fetching with caching
+- `src/hooks/useShowData.ts` - Show lists by source plus the selected show and scene
 
 **Backend Structure:**
 
@@ -89,8 +89,7 @@ The `ScriptContext` manages:
 
 - Script selection (project, scene, character)
 - Playback state (current line, word index, playing status)
-- User configuration (data source, playback settings)
-- Script creation state
+- User preferences (display, playback, layout, melody, theme)
 
 ### Authentication & Data Access
 
@@ -102,8 +101,8 @@ The `ScriptContext` manages:
 ## Key Development Patterns
 
 - Use tRPC procedures for all data operations
-- Leverage the `useScriptData` hook for efficient data fetching
-- Components should access global state via `ScriptContext`
+- Use the `useShowData` hook to read show data; refresh it with `api.useUtils().scriptData.getAll.invalidate()`
+- Components should access global state via `useScriptContext()`
 - Follow existing TypeScript patterns and interfaces
 - UI components built with Radix UI primitives and Tailwind styling
 

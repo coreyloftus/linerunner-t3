@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
 import { FaPlay, FaPause, FaStop, FaPlus, FaTrash } from "react-icons/fa6";
 import { api } from "~/trpc/react";
 import { Button } from "../ui/button";
 import { useMelodyPlayer } from "~/hooks/useMelodyPlayer";
+import { useShowData } from "~/hooks/useShowData";
 import { MelodyStaff } from "./MelodyStaff";
 import {
   badMeasures,
@@ -106,17 +106,9 @@ export function MelodyReview({ id, draft: initial, warnings: sourceWarnings, onS
     setSelected(remaining > 0 ? Math.min(i, remaining - 1) : null);
   };
 
-  const { data: session } = useSession();
-  const linkSource = draft.link?.source === "user" ? "firestore" : (draft.link?.source ?? "local");
-  const { data: linkData } = api.scriptData.getAll.useQuery(
-    { dataSource: linkSource },
-    {
-      refetchOnWindowFocus: false,
-      enabled: !!draft.link && (linkSource === "local" || linkSource === "public" || !!session?.user),
-    },
-  );
+  const { bySource } = useShowData();
   const sectionLines = draft.link
-    ? linkData?.allData
+    ? bySource[draft.link.source]?.allData
         .find((p) => p.project === draft.link!.projectName)
         ?.scenes.find((s) => s.title === draft.link!.sectionTitle)?.lines
     : undefined;
@@ -530,18 +522,7 @@ interface LinkOption {
 }
 
 function LinkPicker({ value, onChange }: { value?: MelodyLink; onChange: (link?: MelodyLink) => void }) {
-  const { data: session } = useSession();
-  const opts = { refetchOnWindowFocus: false };
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    { ...opts, enabled: !!session?.user },
-  );
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    { ...opts, enabled: !!session?.user },
-  );
-  const { data: publicData } = api.scriptData.getAll.useQuery({ dataSource: "public" }, opts);
-  const { data: localData } = api.scriptData.getAll.useQuery({ dataSource: "local" }, opts);
+  const { bySource } = useShowData();
 
   const projects: LinkOption[] = useMemo(() => {
     const out: LinkOption[] = [];
@@ -554,12 +535,12 @@ function LinkPicker({ value, onChange }: { value?: MelodyLink; onChange: (link?:
           sections: p.scenes.map((s) => s.title),
         }),
       );
-    add("user", userData);
-    add("shared", sharedData);
-    add("public", publicData);
-    add("local", localData);
+    add("user", bySource.user);
+    add("shared", bySource.shared);
+    add("public", bySource.public);
+    add("local", bySource.local);
     return out;
-  }, [userData, sharedData, publicData, localData]);
+  }, [bySource.user, bySource.shared, bySource.public, bySource.local]);
 
   const projectKey = value ? `${value.source}::${value.projectName}` : "";
   const project = projects.find((p) => p.key === projectKey);
