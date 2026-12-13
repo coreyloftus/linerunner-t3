@@ -1,8 +1,8 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IoDesktopOutline, IoMoon, IoSunny } from "react-icons/io5";
-import { ScriptContext, type ThemePreference } from "~/app/context";
+import { useScriptContext, type ThemePreference } from "~/app/context";
 
 const FONT_MIN = 75;
 const FONT_MAX = 300;
@@ -17,7 +17,7 @@ const THEMES: { id: ThemePreference; label: string; icon: typeof IoSunny }[] = [
 // "Aa" button and popover for text size and theme, like Books
 export function TextSettings({ panelClassName }: { panelClassName: string }) {
   const { displayPreferences, setDisplayPreferences, theme, setTheme } =
-    useContext(ScriptContext);
+    useScriptContext();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const size = displayPreferences.fontSize;

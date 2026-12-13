@@ -1,13 +1,12 @@
 "use client";
 
-import { useContext } from "react";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { chromeFade, SidebarButton, useChrome } from "./chrome";
 import { TextSettings } from "./TextSettings";
 
 // Runner on phones and tablets: two floating glass buttons, no bar
 export function TopBar() {
-  const { selectedCharacter } = useContext(ScriptContext);
+  const { selectedCharacter } = useScriptContext();
   const { hidden, openSidebar } = useChrome();
 
   return (

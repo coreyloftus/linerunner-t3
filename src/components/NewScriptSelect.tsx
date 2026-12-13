@@ -1,5 +1,5 @@
 "use client";
-import { ScriptContext, type ProjectSource } from "~/app/context";
+import { useScriptContext, type ProjectSource } from "~/app/context";
 import {
   Select,
   SelectContent,
@@ -7,13 +7,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { useContext, useEffect } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { type ProjectJSON } from "../server/api/routers/scriptData";
 import { Label } from "./ui/label";
-import { api } from "~/trpc/react";
-import { useSession } from "next-auth/react";
-import { LOCAL_SOURCE_ENABLED } from "~/lib/sources";
+import { useShowData } from "~/hooks/useShowData";
+import { selectionQuery } from "~/lib/sources";
 
 const LABEL = "text-base md:text-sm";
 const TRIGGER = "h-12 text-base md:h-9 md:text-sm";
@@ -24,7 +22,6 @@ export default function NewScriptSelect({
   onScenePicked?: () => void;
 }) {
   const router = useRouter();
-  const { data: session } = useSession();
 
   // add query params to select the project, scene, and character
   const {
@@ -35,57 +32,14 @@ export default function NewScriptSelect({
     selectedCharacter,
     setSelectedCharacter,
     queryParams,
-  } = useContext(ScriptContext);
+  } = useScriptContext();
   const { project, scene, character } = queryParams;
 
-  const { data: localData } = api.scriptData.getAll.useQuery(
-    { dataSource: "local" },
-    {
-      enabled: LOCAL_SOURCE_ENABLED,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch public data (always available)
-  const { data: publicData } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch user data (only if authenticated)
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch shared projects (only if authenticated)
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Combine public, user, and shared data
-  const localProjects = localData?.projects ?? [];
-  const localAllData = localData?.allData ?? [];
-  const publicProjects = publicData?.projects ?? [];
-  const publicAllData = publicData?.allData ?? [];
-  const userProjects = userData?.projects ?? [];
-  const userAllData = userData?.allData ?? [];
-  const sharedProjects = sharedData?.projects ?? [];
-  const sharedAllData = sharedData?.allData ?? [];
+  const { bySource, project: selectedShow } = useShowData();
+  const localProjects = bySource.local?.projects ?? [];
+  const publicProjects = bySource.public?.projects ?? [];
+  const userProjects = bySource.user?.projects ?? [];
+  const sharedProjects = bySource.shared?.projects ?? [];
 
   // Create hierarchical project list
   const hierarchicalProjects = [
@@ -107,79 +61,25 @@ export default function NewScriptSelect({
     })),
   ];
 
-  // Get all characters for the selected project (extracted from all lines)
-  const getCharacterData = () => {
-    if (!selectedProject) return [];
-
-    // Use selectedProject.source to determine which data to use
-    let dataSource: ProjectJSON[];
-    switch (selectedProject.source) {
-      case "local":
-        dataSource = localAllData;
-        break;
-      case "public":
-        dataSource = publicAllData;
-        break;
-      case "shared":
-        dataSource = sharedAllData;
-        break;
-      case "user":
-        dataSource = userAllData;
-        break;
-      default:
-        return [];
-    }
-
-    const project = dataSource.find(
-      (p) => p.project === selectedProject.name,
-    );
-    // Extract unique characters from all lines across all scenes
-    const characters =
-      project?.scenes
+  // Unique characters across every line of the selected show
+  const characterList = Array.from(
+    new Set(
+      selectedShow?.scenes
         .flatMap((scene) => scene.lines.flatMap((line) => line.characters))
-        .sort((a, b) => a.localeCompare(b)) ?? [];
-    return Array.from(new Set(characters));
-  };
+        .sort((a, b) => a.localeCompare(b)) ?? [],
+    ),
+  );
 
-  // Get scenes that contain the selected character
-  const getScenesForCharacter = () => {
-    if (!selectedProject || !selectedCharacter) return [];
-
-    // Use selectedProject.source to determine which data to use
-    let dataSource: ProjectJSON[];
-    switch (selectedProject.source) {
-      case "local":
-        dataSource = localAllData;
-        break;
-      case "public":
-        dataSource = publicAllData;
-        break;
-      case "shared":
-        dataSource = sharedAllData;
-        break;
-      case "user":
-        dataSource = userAllData;
-        break;
-      default:
-        return [];
-    }
-
-    const project = dataSource.find(
-      (p) => p.project === selectedProject.name,
-    );
-    return (
-      project?.scenes
+  // Scenes that contain the selected character
+  const sceneList = selectedCharacter
+    ? (selectedShow?.scenes
         .filter((scene) =>
           scene.lines.some((line) =>
             line.characters.includes(selectedCharacter),
           ),
         )
-        .sort((a, b) => a.title.localeCompare(b.title)) ?? []
-    );
-  };
-
-  const characterList = getCharacterData();
-  const sceneList = getScenesForCharacter();
+        .sort((a, b) => a.title.localeCompare(b.title)) ?? [])
+    : [];
 
   const handleProjectChange = (compositeValue: string) => {
     const [source, ...nameParts] = compositeValue.split(':');
@@ -188,23 +88,32 @@ export default function NewScriptSelect({
     // Clear dependent selections when project changes
     setSelectedCharacter("");
     setSelectedScene("");
-    // Update URL with source parameter
-    const newQPs = `?project=${encodeURIComponent(name)}&source=${source}`;
-    router.push(newQPs);
+    router.push(selectionQuery({ project: name, source: source ?? "" }));
   };
 
   const handleCharacterChange = (newCharacter: string) => {
     setSelectedCharacter(newCharacter);
     // Clear scene selection when character changes
     setSelectedScene("");
-    const newQPs = `?project=${encodeURIComponent(selectedProject?.name ?? '')}&source=${selectedProject?.source}&character=${encodeURIComponent(newCharacter)}`;
-    router.push(newQPs);
+    router.push(
+      selectionQuery({
+        project: selectedProject?.name ?? "",
+        source: selectedProject?.source ?? "",
+        character: newCharacter,
+      }),
+    );
   };
 
   const handleSceneChange = (newScene: string) => {
     setSelectedScene(newScene);
-    const newQPs = `?project=${encodeURIComponent(selectedProject?.name ?? '')}&source=${selectedProject?.source}&character=${encodeURIComponent(selectedCharacter)}&scene=${encodeURIComponent(newScene)}`;
-    router.push(newQPs);
+    router.push(
+      selectionQuery({
+        project: selectedProject?.name ?? "",
+        source: selectedProject?.source ?? "",
+        character: selectedCharacter,
+        scene: newScene,
+      }),
+    );
     onScenePicked?.();
   };
 

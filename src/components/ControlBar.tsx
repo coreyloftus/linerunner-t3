@@ -19,10 +19,7 @@ interface ControlBarProps {
   setPlayScene: React.Dispatch<React.SetStateAction<boolean>>;
   paused: boolean;
   setPaused: React.Dispatch<React.SetStateAction<boolean>>;
-  currentLineIndex: number;
   setCurrentLineIndex: React.Dispatch<React.SetStateAction<number>>;
-  currentLineSplit: string[];
-  wordIndex: number;
   setWordIndex: React.Dispatch<React.SetStateAction<number>>;
   handleLineNavigation: (direction: "up" | "down") => void;
   handleWordNavigation: (direction: "left" | "right") => void;

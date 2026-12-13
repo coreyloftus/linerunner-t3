@@ -3,15 +3,15 @@
 import { signIn, signOut, useSession } from "next-auth/react";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuItem } from "./ui/dropdown-menu";
-import { ScriptContext } from "~/app/context";
-import { useContext, useEffect, useState } from "react";
+import { useScriptContext } from "~/app/context";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { isAdminEmail } from "~/lib/admin";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
 
 export const AuthButton = () => {
   const { data: session, status } = useSession();
-  const { setIsAdmin } = useContext(ScriptContext);
+  const { setIsAdmin } = useScriptContext();
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   // Set admin status in useEffect to avoid setState during render

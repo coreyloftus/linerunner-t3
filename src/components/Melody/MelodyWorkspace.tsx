@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -12,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
 import { FaFilePdf, FaFileImport, FaMusic } from "react-icons/fa6";
 import { api } from "~/trpc/react";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { melodyDraftSchema, parseMelodyJson } from "~/lib/melody";
 import { Button } from "../ui/button";
 import { MelodyImport } from "./MelodyImport";
@@ -34,7 +33,7 @@ export function MelodyWorkspace() {
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const utils = api.useUtils();
   const router = useRouter();
-  const { queryParams } = useContext(ScriptContext);
+  const { queryParams } = useScriptContext();
   const melodyParam = queryParams.melody;
 
   useEffect(() => {

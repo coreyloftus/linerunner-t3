@@ -1,13 +1,13 @@
 "use client";
 
-import { useContext } from "react";
-import { ScriptContext, type ColorPreset } from "~/app/context";
+import { useScriptContext } from "~/app/context";
+import { type ColorPreset } from "~/lib/preferences";
 import { ColorSwatchPicker } from "./ui/color-swatch-picker";
 import { FontSizeControl } from "./ui/font-size-control";
 
 export function DisplaySettings() {
   const { displayPreferences, setDisplayPreferences } =
-    useContext(ScriptContext);
+    useScriptContext();
 
   const handleColorChange = (
     key: "ownCharacterColor" | "otherCharacterColor" | "sharedLineColor",

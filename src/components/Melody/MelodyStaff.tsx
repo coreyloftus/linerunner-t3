@@ -33,7 +33,7 @@ const VALID_KEYS = new Set(
 );
 
 /** "Eb major" → "Eb", "F# minor" → "F#m"; anything unknown → "C" */
-export const toVexKey = (keySignature?: string): string => {
+const toVexKey = (keySignature?: string): string => {
   const m = /^\s*([A-Ga-g])\s*(#|b|♯|♭|-?flat|-?sharp)?\s*(major|minor|maj|min|m)?\b/i.exec(keySignature ?? "");
   if (!m) return "C";
   const acc = m[2] ? (/#|♯|sharp/i.test(m[2]) ? "#" : "b") : "";
@@ -109,6 +109,16 @@ function layoutCue(cue: MelodySpokenCue, x: number, maxWidth: number, font: stri
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const svgEl = <K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | number> = {},
+  text?: string,
+): SVGElementTagNameMap[K] => {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
 // Near 1 = even spacing; keeps short notes wide enough for their syllables
 const FORMAT_OPTIONS = { softmaxFactor: 2 };
 const LYRIC_GAP = 8;
@@ -271,13 +281,14 @@ export function MelodyStaff({
     span.stem?.classList.add("vf-selected");
     // Tinted box behind the whole note: accidental to stem, top of staff to lyric
     const box = g.getBBox();
-    const rect = document.createElementNS(SVG_NS, "rect");
-    rect.setAttribute("x", String(box.x - 5));
-    rect.setAttribute("y", String(span.top));
-    rect.setAttribute("width", String(box.width + 10));
-    rect.setAttribute("height", String(span.bottom - span.top));
-    rect.setAttribute("rx", "5");
-    rect.setAttribute("class", "vf-selected-box");
+    const rect = svgEl("rect", {
+      x: box.x - 5,
+      y: span.top,
+      width: box.width + 10,
+      height: span.bottom - span.top,
+      rx: 5,
+      class: "vf-selected-box",
+    });
     g.parentNode?.insertBefore(rect, g);
   }, [selectedNoteIndex, vex, melody, width, scale]);
 
@@ -402,23 +413,12 @@ function renderStaff(
     const y = tops[s]! + band + STAVE_TOP;
 
     for (const r of rows) {
-      const g = document.createElementNS(SVG_NS, "g");
-      g.setAttribute("class", `vf-cue${r.direction ? " vf-cue-direction" : ""}`);
+      const g = svgEl("g", { class: `vf-cue${r.direction ? " vf-cue-direction" : ""}` });
       g.dataset.measure = String(r.measure);
-      const text = document.createElementNS(SVG_NS, "text");
-      text.setAttribute("x", String(r.x));
-      text.setAttribute("y", String(tops[s]! + 8 + r.dy + CUE_SIZE));
+      const text = svgEl("text", { x: r.x, y: tops[s]! + 8 + r.dy + CUE_SIZE });
       text.style.fontFamily = lyricFont;
-      if (r.name) {
-        const name = document.createElementNS(SVG_NS, "tspan");
-        name.setAttribute("class", "vf-cue-name");
-        name.textContent = r.name;
-        text.appendChild(name);
-      }
-      const body = document.createElementNS(SVG_NS, "tspan");
-      if (r.name) body.setAttribute("dx", "8");
-      body.textContent = r.text;
-      text.appendChild(body);
+      if (r.name) text.appendChild(svgEl("tspan", { class: "vf-cue-name" }, r.name));
+      text.appendChild(svgEl("tspan", r.name ? { dx: 8 } : {}, r.text));
       g.appendChild(text);
       svg.appendChild(g);
     }
@@ -436,25 +436,27 @@ function renderStaff(
         }
         stave.setContext(ctx).draw();
         if (j === 0 && rowNames[r]) {
-          const label = document.createElementNS(SVG_NS, "text");
-          label.setAttribute("x", String(x + 2));
-          label.setAttribute("y", String(stave.getYForLine(0) - 24));
-          label.setAttribute("class", "vf-part-name");
-          label.textContent = rowNames[r].toUpperCase();
-          svg.appendChild(label);
+          svg.appendChild(
+            svgEl(
+              "text",
+              { x: x + 2, y: stave.getYForLine(0) - 24, class: "vf-part-name" },
+              rowNames[r].toUpperCase(),
+            ),
+          );
         }
         return stave;
       });
       const stave = staves[0]!;
 
       if (bad.has(m.measure)) {
-        const rect = document.createElementNS(SVG_NS, "rect");
-        rect.setAttribute("x", String(x));
-        rect.setAttribute("y", String(stave.getYForLine(0) - 6));
-        rect.setAttribute("width", String(w));
-        rect.setAttribute("height", String(stave.getYForLine(4) - stave.getYForLine(0) + 12));
-        rect.setAttribute("rx", "4");
-        rect.setAttribute("class", "vf-bad-measure");
+        const rect = svgEl("rect", {
+          x,
+          y: stave.getYForLine(0) - 6,
+          width: w,
+          height: stave.getYForLine(4) - stave.getYForLine(0) + 12,
+          rx: 4,
+          class: "vf-bad-measure",
+        });
         svg.insertBefore(rect, svg.firstChild);
       }
 
@@ -482,13 +484,13 @@ function renderStaff(
         });
       });
 
-      const number = document.createElementNS(SVG_NS, "text");
-      number.setAttribute("x", String(x + w - 3));
-      number.setAttribute("y", String(stave.getYForLine(0) - 4));
-      number.setAttribute("text-anchor", "end");
-      number.setAttribute("class", "vf-measure-number");
-      number.textContent = String(m.measure);
-      svg.appendChild(number);
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: x + w - 3, y: stave.getYForLine(0) - 4, "text-anchor": "end", class: "vf-measure-number" },
+          String(m.measure),
+        ),
+      );
 
       m.notes.forEach((note, k) => {
         const index = m.indexes[k]!;

@@ -1,21 +1,18 @@
 "use client";
-import { useCallback, useContext, useEffect, useState, useRef } from "react";
-// import { Button } from "../ui/button";
-// import { Input } from "../ui/input";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { FaMicrophone } from "react-icons/fa6";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { type ProjectJSON } from "../../server/api/routers/scriptData";
 import ControlBar from "../ControlBar";
 import { CharacterLineDisplay } from "./CharacterLineDisplay";
-import { api } from "~/trpc/react";
-import { useSession } from "next-auth/react";
 import { useSpeechMatch } from "~/hooks/useSpeechMatch";
 import { useAutoAdvance } from "~/hooks/useAutoAdvance";
 import { useRestoreLine } from "~/hooks/useLastSpot";
 import { useMyShows } from "~/hooks/useMyShows";
 import { usePickCharacter } from "~/hooks/useMyCharacter";
 import { useOpenShow } from "~/hooks/useOpenShow";
-import { DEMO_PROJECT, LOCAL_SOURCE_ENABLED } from "~/lib/sources";
+import { useShowData } from "~/hooks/useShowData";
+import { DEMO_PROJECT } from "~/lib/sources";
 import { NewUserWelcome, SignedOutWelcome } from "../Welcome";
 import { chromeFade, useChrome } from "../shell/chrome";
 
@@ -35,7 +32,6 @@ interface ScriptBoxProps {
 
 export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const { data: session } = useSession();
   const { signedIn, sessionLoading, isEmpty } = useMyShows();
   const pickCharacter = usePickCharacter();
   const openShow = useOpenShow();
@@ -43,8 +39,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     selectedProject,
     selectedScene,
     selectedCharacter,
-    userConfig,
-    gameMode,
     // Script playback state from context
     currentLineIndex,
     setCurrentLineIndex,
@@ -52,77 +46,17 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     setWordIndex,
     playScene,
     setPlayScene,
-    awaitingInput,
-    setAwaitingInput,
     currentLineSplit,
     setCurrentLineSplit,
     speechMatchEnabled,
     playbackPreferences,
     layoutPreferences,
-  } = useContext(ScriptContext);
+  } = useScriptContext();
   const controlsRight = layoutPreferences.controlsSide === "right";
 
-  const { data: localData } = api.scriptData.getAll.useQuery(
-    { dataSource: "local" },
-    {
-      enabled: LOCAL_SOURCE_ENABLED,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Fetch public, shared, and user data
-  const { data: publicData } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    {
-      enabled: true,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    {
-      enabled: !!session?.user,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-    },
-  );
-
-  // Determine which data to use based on selected project source
-  const getCurrentData = () => {
-    if (!selectedProject) return data;
-
-    switch (selectedProject.source) {
-      case "local":
-        return localData ?? data;
-      case "public":
-        return publicData ?? data;
-      case "shared":
-        return sharedData ?? data;
-      case "user":
-        return userData ?? data;
-      default:
-        return data;
-    }
-  };
-
-  const currentData = getCurrentData();
+  const { bySource, scene: script } = useShowData(data);
 
   // Local state that doesn't need to persist across tabs
-  const [userInput, setUserInput] = useState("");
-  const [currentLine, setCurrentLine] = useState<string[]>([]);
-  const [helperIndex, setHelperIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const { hidden: chromeHidden, setPlaying, justWoke, tabsOpen } = useChrome();
 
@@ -133,28 +67,15 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   }, [playScene, paused, setPlaying]);
   const [showFullScript, setShowFullScript] = useState(false);
 
-  // Reset script state when data source changes
+  // Reset playback when the runner opens
   useEffect(() => {
     setCurrentLineIndex(0);
     setWordIndex(0);
     setPlayScene(false);
     setPaused(false);
-    setAwaitingInput(false);
     setCurrentLineSplit([]);
-    setUserInput("");
-    setHelperIndex(0);
-  }, [
-    userConfig.dataSource,
-    setCurrentLineIndex,
-    setWordIndex,
-    setPlayScene,
-    setAwaitingInput,
-    setCurrentLineSplit,
-  ]);
+  }, [setCurrentLineIndex, setWordIndex, setPlayScene, setCurrentLineSplit]);
 
-  const script = currentData.allData
-    .find((project) => project.project === selectedProject?.name)
-    ?.scenes.find((scene) => scene.title === selectedScene);
   useRestoreLine(script?.lines.length ?? 0);
 
   const sceneCharacters = [
@@ -162,50 +83,21 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
   ].sort((a, b) => a.localeCompare(b));
 
   const tryDemo = () => {
-    const demo = (publicData?.allData ?? data.allData).find(
+    const demo = bySource.public?.allData.find(
       (project) => project.project === DEMO_PROJECT,
     );
     const scene = demo?.scenes[0]?.title;
     if (demo && scene) openShow(demo.project, "public", scene);
   };
 
-  // event loop - simplified for manual navigation only
-  const proceedWithScene = useCallback(() => {
-    const lines = script?.lines ?? [];
-    const currentLine = lines[currentLineIndex];
-
-    // if there are no more lines to display
-    if (currentLineIndex >= lines.length) {
-      setAwaitingInput(true);
-      return;
-    }
-
-    if (currentLine) {
-      const split = currentLine.line.split(" ");
-      setCurrentLineSplit(split);
-      setWordIndex(0); // Show character name only, require down arrow to reveal line
-
-      // Check if it's the user's line
-      if (checkIsUserLine(currentLine?.characters, selectedCharacter)) {
-        setAwaitingInput(true);
-      } else {
-        setAwaitingInput(false);
-      }
-    }
-  }, [
-    currentLineIndex,
-    script,
-    selectedCharacter,
-    setWordIndex,
-    setAwaitingInput,
-    setCurrentLineSplit,
-  ]);
-
+  // Hide the current line's words until revealed; also when the character changes
   useEffect(() => {
-    if (playScene) {
-      proceedWithScene();
-    }
-  }, [playScene, proceedWithScene, currentLineIndex]);
+    if (!playScene) return;
+    const line = script?.lines[currentLineIndex];
+    if (!line) return;
+    setCurrentLineSplit(line.line.split(" "));
+    setWordIndex(0);
+  }, [playScene, script, currentLineIndex, selectedCharacter, setCurrentLineSplit, setWordIndex]);
 
   useEffect(() => {
     // The full script centers the current line itself
@@ -215,77 +107,25 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     }
   }, [script?.lines, currentLineIndex, showFullScript]);
 
-  // "linerun" mode -- handle user input
-  const handleSubmit = useCallback(() => {
-    const lines = script?.lines;
-    const currentLine = lines?.[currentLineIndex];
-    if (userInput.trim() === currentLine?.line) {
-      setAwaitingInput(false);
-      setUserInput("");
-      setCurrentLineIndex(currentLineIndex + 1);
-      setHelperIndex(0);
-    }
-  }, [
-    userInput,
-    currentLineIndex,
-    script,
-    setAwaitingInput,
-    setCurrentLineIndex,
-  ]);
+  const goToLine = useCallback(
+    (index: number) => {
+      setCurrentLineIndex(index);
+      setCurrentLineSplit(script?.lines[index]?.line.split(" ") ?? []);
+      setWordIndex(0); // Show character name only
+    },
+    [script, setCurrentLineIndex, setCurrentLineSplit, setWordIndex],
+  );
 
   const handleLineNavigation = useCallback(
     (direction: "up" | "down") => {
-      if (!playScene || !script?.lines) return;
-
-      const totalLines = script.lines.length;
-
-      if (direction === "up" && currentLineIndex > 0) {
-        // Go to previous line and show character name only
-        const newIndex = currentLineIndex - 1;
-        const newLineSplit = script.lines[newIndex]?.line.split(" ") ?? [];
-        setCurrentLineIndex(newIndex);
-        setCurrentLineSplit(newLineSplit);
-        setWordIndex(0); // Show character name only
-
-        // Check if the new line is for the player character
-        if (
-          checkIsUserLine(
-            script.lines?.[newIndex]?.characters,
-            selectedCharacter,
-          )
-        ) {
-          setAwaitingInput(true);
-        } else {
-          setAwaitingInput(false);
-        }
-      } else if (direction === "down") {
-        // Two-step flow: first show full line, then advance; the full script already shows it, so advance at once
-        if (!showFullScript && wordIndex < currentLineSplit.length) {
-          // Step 1: Show full line of current line
-          setWordIndex(currentLineSplit.length);
-        } else {
-          // Step 2: Advance to next line with character name only
-          if (currentLineIndex < totalLines - 1) {
-            const newIndex = currentLineIndex + 1;
-            const newLineSplit = script.lines[newIndex]?.line.split(" ") ?? [];
-            setCurrentLineIndex(newIndex);
-            setCurrentLineSplit(newLineSplit);
-            setWordIndex(0); // Show character name only
-
-            // Check if the new line is for the player character
-            if (
-              checkIsUserLine(
-                script.lines?.[newIndex]?.characters,
-                selectedCharacter,
-              )
-            ) {
-              setAwaitingInput(true);
-            } else {
-              setAwaitingInput(false);
-            }
-          }
-          // If last line and already showing full line, do nothing
-        }
+      if (!playScene || !script) return;
+      if (direction === "up") {
+        if (currentLineIndex > 0) goToLine(currentLineIndex - 1);
+      } else if (!showFullScript && wordIndex < currentLineSplit.length) {
+        // Two-step flow: first show the full line, then advance; the full script already shows it
+        setWordIndex(currentLineSplit.length);
+      } else if (currentLineIndex < script.lines.length - 1) {
+        goToLine(currentLineIndex + 1);
       }
     },
     [
@@ -294,12 +134,9 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
       wordIndex,
       showFullScript,
       playScene,
-      script?.lines,
-      selectedCharacter,
-      setCurrentLineIndex,
-      setCurrentLineSplit,
+      script,
+      goToLine,
       setWordIndex,
-      setAwaitingInput,
     ],
   );
   const handleWordNavigation = useCallback(
@@ -313,25 +150,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
     },
     [playScene, wordIndex, currentLineSplit, setWordIndex],
   );
-  const handleTextInput = useCallback(
-    (key: string) => {
-      const inputElement = document.getElementById("script-input-box");
-      if (document.activeElement !== inputElement) return;
-
-      if (
-        helperIndex < currentLine.length &&
-        key === currentLine[helperIndex]
-      ) {
-        setUserInput((prev) => prev + key);
-        setHelperIndex((prev) => prev + 1);
-      } else if (key === "Backspace" && helperIndex > 0) {
-        setUserInput((prev) => prev.slice(0, -1));
-        setHelperIndex((prev) => prev - 1);
-      }
-    },
-    [currentLine, helperIndex],
-  );
-
   // keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -361,13 +179,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
         case "ArrowLeft":
           handleWordNavigation("left");
           break;
-        case "Enter":
-          if (document.activeElement?.id === "script-input-box") {
-            handleSubmit();
-          }
-          break;
-        default:
-          handleTextInput(event.key);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -376,21 +187,13 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [
-    handleSubmit,
     handleLineNavigation,
     handleWordNavigation,
-    handleTextInput,
     playScene,
     paused,
     setPaused,
     setPlayScene,
   ]);
-
-  useEffect(() => {
-    if (userInput === currentLine.join("")) {
-      handleSubmit();
-    }
-  });
 
   // --- Speech recognition line matching ---
   const currentScriptLine = script?.lines[currentLineIndex];
@@ -472,7 +275,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
                 script={script}
                 currentLineIndex={currentLineIndex}
                 selectedCharacter={selectedCharacter}
-                // currentLineSplitIndex={currentLineSplitIndex}
                 scrollRef={scrollRef}
                 wordIndex={wordIndex}
                 projectName={selectedProject?.name}
@@ -572,25 +374,6 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
           </ul>
         </div>
 
-        {/* only display input box when "linerun" gameMode */}
-        {/* {script && playScene && awaitingInput && gameMode === "linerun" ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex">
-              <Input
-                id="script-input-box"
-                type="text"
-                value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                onClick={handleSubmit}
-                className="h-10 w-full border-0 bg-transparent text-xl text-[#fefefe] focus:border-0 focus:border-transparent focus:shadow-none focus:shadow-transparent focus:outline-none focus:outline-transparent focus:ring-0 focus:ring-transparent focus:ring-offset-0 focus:ring-offset-transparent"
-                placeholder="..."
-              />
-              <Button variant={"outline"} type="submit" onClick={handleSubmit}>
-                {">"}
-              </Button>
-            </div>
-          </div>
-        ) : null} */}
         {/* Speech match status — visible while listening for the user's line */}
         {speechActive && speechSupported && (
           <div className="flex items-center gap-3 border-t border-border bg-accent/5 px-4 py-2">
@@ -632,10 +415,7 @@ export default function ScriptBox({ data, onAddScript }: ScriptBoxProps) {
             paused={paused}
             setPaused={setPaused}
             setCurrentLineIndex={setCurrentLineIndex}
-            currentLineIndex={currentLineIndex}
-            currentLineSplit={currentLineSplit}
             setWordIndex={setWordIndex}
-            wordIndex={wordIndex}
             handleLineNavigation={handleLineNavigation}
             handleWordNavigation={handleWordNavigation}
           />

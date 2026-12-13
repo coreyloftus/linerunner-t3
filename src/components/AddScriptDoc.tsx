@@ -1,10 +1,10 @@
 "use client";
 
-import { useContext, useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useScriptContext } from "~/app/context";
 import { Textarea } from "./ui/textarea";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
-import { ScriptContext } from "~/app/context";
 import { api } from "~/trpc/react";
 import { useToast } from "~/components/ui/use-toast";
 import { signIn, useSession } from "next-auth/react";
@@ -70,13 +70,8 @@ const charactersIn = (lines: ParsedLine[]) => [
 export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
   const { data: session } = useSession();
   const utils = api.useUtils();
-  const {
-    scriptCharacterNames,
-    setScriptCharacterNames,
-    newScriptBox,
-    setNewScriptBox,
-  } = useContext(ScriptContext);
-
+  const { scriptCharacterNames, setScriptCharacterNames, newScriptBox, setNewScriptBox } =
+    useScriptContext();
   const [projectName, setProjectName] = useState("");
   const [sceneTitle, setSceneTitle] = useState("");
   const [isNewProject, setIsNewProject] = useState(false);

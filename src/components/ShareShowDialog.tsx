@@ -12,7 +12,6 @@ interface ShareShowDialogProps {
   mode: "owner" | "shared";
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCopied?: (projectName: string) => void;
 }
 
 const PRIMARY =
@@ -25,7 +24,6 @@ export function ShareShowDialog({
   mode,
   open,
   onOpenChange,
-  onCopied,
 }: ShareShowDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -53,10 +51,7 @@ export function ShareShowDialog({
           ) : (
             <RecipientPanel
               projectName={projectName}
-              onCopied={(name) => {
-                onOpenChange(false);
-                onCopied?.(name);
-              }}
+              onCopied={() => onOpenChange(false)}
             />
           )}
         </Dialog.Content>
@@ -215,14 +210,14 @@ function RecipientPanel({
   onCopied,
 }: {
   projectName: string;
-  onCopied: (projectName: string) => void;
+  onCopied: () => void;
 }) {
   const utils = api.useUtils();
   const copy = api.share.copyToMine.useMutation({
     onSuccess: async ({ project }) => {
       await utils.scriptData.getAll.invalidate({ dataSource: "firestore" });
       toast({ title: "Copied", description: `"${project}" is in Your Scripts.` });
-      onCopied(project);
+      onCopied();
     },
     onError: (error) => toast({ title: "Couldn't copy", description: error.message }),
   });

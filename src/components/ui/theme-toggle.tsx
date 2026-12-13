@@ -1,12 +1,12 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { IoSunny, IoMoon, IoDesktopOutline } from "react-icons/io5";
 import { Button } from "./button";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useContext(ScriptContext);
+  const { theme, setTheme } = useScriptContext();
   // The theme comes from localStorage, which the server can't see — render a
   // neutral icon until mounted so SSR and client markup match
   const [mounted, setMounted] = useState(false);
