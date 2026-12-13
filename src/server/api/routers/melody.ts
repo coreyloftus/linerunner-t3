@@ -1,11 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { FieldValue } from "firebase-admin/firestore";
-import { env } from "~/env";
 import { adminDb } from "~/lib/firebase-admin";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
+import { pdfImportEnabled } from "~/server/anthropic";
 import { extractMelody } from "~/server/melodyExtraction";
 import { pdfImportInputSchema, reserveImport, validatePdf } from "~/server/pdfImport";
+import { userDoc } from "~/server/store";
 import {
   melodyDraftSchema,
   melodyNoteSchema,
@@ -18,8 +19,7 @@ const MELODIES = "melodies";
 const MAX_MELODIES = 50;
 const melodyIdSchema = z.string().min(1).max(1500).regex(/^[^/]+$/, "Invalid melody ID.");
 
-const melodiesRef = (userId: string) =>
-  adminDb.collection("users").doc(userId).collection(MELODIES);
+const melodiesRef = (userId: string) => userDoc(userId).collection(MELODIES);
 
 const saveInputSchema = melodyDraftSchema.extend({
   id: melodyIdSchema.optional(),
@@ -29,19 +29,19 @@ const saveInputSchema = melodyDraftSchema.extend({
 export const melodyRouter = createTRPCRouter({
   /** Whether PDF import is available on this server */
   status: protectedProcedure.query(() => ({
-    importEnabled: !!env.ANTHROPIC_API_KEY,
+    importEnabled: pdfImportEnabled(),
   })),
 
   extractFromPdf: protectedProcedure
     .input(pdfImportInputSchema)
     .mutation(async ({ ctx, input }) => {
       validatePdf(input.pdfBase64);
-      await reserveImport(ctx.session.user.email!);
+      await reserveImport(ctx.session.user.email);
       return extractMelody(input.pdfBase64, input.fileName);
     }),
 
   list: protectedProcedure.query(async ({ ctx }): Promise<MelodySummary[]> => {
-    const snap = await melodiesRef(ctx.session.user.email!)
+    const snap = await melodiesRef(ctx.session.user.email)
       .select("title", "link", "updatedAt", "noteCount")
       .get();
     return snap.docs
@@ -61,7 +61,7 @@ export const melodyRouter = createTRPCRouter({
   get: protectedProcedure
     .input(z.object({ id: melodyIdSchema }))
     .query(async ({ ctx, input }): Promise<Melody> => {
-      const doc = await melodiesRef(ctx.session.user.email!).doc(input.id).get();
+      const doc = await melodiesRef(ctx.session.user.email).doc(input.id).get();
       if (!doc.exists) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Melody not found" });
       }
@@ -73,7 +73,7 @@ export const melodyRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const { id, ...rest } = input;
       const now = new Date().toISOString();
-      const ref = melodiesRef(ctx.session.user.email!);
+      const ref = melodiesRef(ctx.session.user.email);
       // Firestore rejects undefined values
       const data = JSON.parse(JSON.stringify(rest)) as MelodyDraft;
       if (id) {
@@ -88,9 +88,9 @@ export const melodyRouter = createTRPCRouter({
         return { id };
       }
       const doc = ref.doc();
-      const userDoc = adminDb.collection("users").doc(ctx.session.user.email!);
+      const user = userDoc(ctx.session.user.email);
       await adminDb.runTransaction(async (tx) => {
-        await tx.get(userDoc);
+        await tx.get(user);
         const melodies = await tx.get(ref.select().limit(MAX_MELODIES));
         if (melodies.size >= MAX_MELODIES) {
           throw new TRPCError({
@@ -99,7 +99,7 @@ export const melodyRouter = createTRPCRouter({
           });
         }
         // Writing the same user document serializes concurrent melody creation.
-        tx.set(userDoc, { melodiesUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.set(user, { melodiesUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
         tx.create(doc, { ...data, noteCount: data.notes.length, createdAt: now, updatedAt: now });
       });
       return { id: doc.id };
@@ -108,7 +108,7 @@ export const melodyRouter = createTRPCRouter({
   delete: protectedProcedure
     .input(z.object({ id: melodyIdSchema }))
     .mutation(async ({ ctx, input }) => {
-      await melodiesRef(ctx.session.user.email!).doc(input.id).delete();
+      await melodiesRef(ctx.session.user.email).doc(input.id).delete();
       return { id: input.id };
     }),
 });

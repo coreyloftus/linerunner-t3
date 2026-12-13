@@ -74,7 +74,7 @@ interface SceneJSON {
 
 - `src/server/api/routers/scriptData.ts` - tRPC router for script operations
 - `src/server/scriptService.ts` - Business logic for script data management
-- `src/server/firebase.ts` - Firestore integration
+- `src/server/store.ts` - Firestore access helpers
 
 **Key Components:**
 

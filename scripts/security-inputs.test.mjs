@@ -23,7 +23,7 @@ function loadModule(path, mocks = {}) {
       if (name.startsWith("./")) return loadModule(`src/lib/${name.slice(2)}.ts`, mocks);
       return require(name);
     },
-    Buffer, Date, Response, Uint8Array, TextEncoder, console,
+    Buffer, Date, Response, Uint8Array, TextEncoder, console, process,
   }, { filename: path });
   return exports;
 }
@@ -93,10 +93,9 @@ function importsFixture({ legacyCount = 0, failProvider = false, enabled = true 
   const mocks = {
     "~/env": { env: { ANTHROPIC_API_KEY: enabled ? "test-key" : undefined, NEXTAUTH_SECRET: "test-secret" } },
     "~/lib/firebase-admin": { adminDb },
-    "~/server/api/trpc": { createTRPCRouter: t.router, publicProcedure: t.procedure, protectedProcedure, adminProcedure: protectedProcedure },
+    "~/server/api/trpc": { createTRPCRouter: t.router, publicProcedure: t.procedure, protectedProcedure },
     "~/server/scriptService": { ScriptService: {} },
-    "~/server/firebase": { FirestoreService: {} },
-    "~/server/scriptExtraction": { extractScript: extract, scriptImportEnabled: () => enabled },
+    "~/server/scriptExtraction": { extractScript: extract },
     "~/server/melodyExtraction": { extractMelody: extract },
   };
   const ctx = { session: { user: { email } } };

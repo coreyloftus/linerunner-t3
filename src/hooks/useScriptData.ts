@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
 import { api } from "~/trpc/react";
 import { useSession } from "next-auth/react";
+import { type DataSource } from "~/lib/sources";
 
 interface UseScriptDataOptions {
-  dataSource: "local" | "firestore" | "public" | "shared";
+  dataSource: DataSource;
   enableAutoRefresh?: boolean;
   cacheTime?: number; // in milliseconds
 }

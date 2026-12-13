@@ -25,7 +25,6 @@ interface GetAllResponse {
 
 interface AppShellProps {
   projectData: GetAllResponse;
-  sidebarData: GetAllResponse;
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -36,7 +35,7 @@ function isEditableTarget(target: EventTarget | null) {
   );
 }
 
-export function AppShell({ projectData, sidebarData }: AppShellProps) {
+export function AppShell({ projectData }: AppShellProps) {
   const router = useRouter();
   const { layoutPreferences, setLayoutPreferences, queryParams } =
     useContext(ScriptContext);
@@ -90,8 +89,6 @@ export function AppShell({ projectData, sidebarData }: AppShellProps) {
     <ChromeProvider openSidebar={() => setMobileOpen(true)}>
       <div className="flex h-[100dvh] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-foreground [touch-action:manipulation] supports-[height:100svh]:h-[100svh]">
         <SidebarClient
-          projects={sidebarData.projects}
-          allData={sidebarData.allData}
           mode={mode}
           onModeChange={handleModeChange}
           collapsed={layoutPreferences.sidebarCollapsed}
