@@ -1,5 +1,4 @@
 "use client";
-import { type ProjectJSON } from "~/server/api/routers/scriptData";
 import NewScriptSelect from "./NewScriptSelect";
 import { Button } from "./ui/button";
 import { useContext, useEffect, useRef, type ReactNode } from "react";
@@ -21,13 +20,10 @@ import { useScriptData } from "~/hooks/useScriptData";
 import { ThemeToggle } from "./ui/theme-toggle";
 import { DisplaySettings } from "./DisplaySettings";
 import { PlaybackSettings } from "./PlaybackSettings";
-import { AdminSharingPanel } from "./AdminSharingPanel";
 import Link from "next/link";
 import { useDrawerSwipe } from "~/hooks/useDrawerSwipe";
 
 type SidebarClientProps = {
-  projects: string[];
-  allData: ProjectJSON[];
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
   collapsed: boolean;
@@ -59,8 +55,6 @@ function SettingsGroup({
 }
 
 export function SidebarClient({
-  projects,
-  allData,
   mode,
   onModeChange,
   collapsed,
@@ -278,8 +272,6 @@ export function SidebarClient({
           >
             <p className={`mb-2 ${SECTION_LABEL}`}>Script</p>
             <NewScriptSelect
-              projects={projects}
-              allData={allData}
               onScenePicked={() => onMobileOpenChange(false)}
             />
           </div>
@@ -365,10 +357,6 @@ export function SidebarClient({
                       size="sm"
                       className="min-h-[44px] min-w-[44px] touch-manipulation"
                     />
-                  </div>
-                  <div>
-                    <p className="mb-2 text-sm font-medium">Project Sharing</p>
-                    <AdminSharingPanel />
                   </div>
                 </SettingsGroup>
               )}

@@ -19,12 +19,8 @@ const LABEL = "text-base md:text-sm";
 const TRIGGER = "h-12 text-base md:h-9 md:text-sm";
 
 export default function NewScriptSelect({
-  projects: _projects,
-  allData: _allData,
   onScenePicked,
 }: {
-  projects: string[];
-  allData: ProjectJSON[];
   onScenePicked?: () => void;
 }) {
   const router = useRouter();

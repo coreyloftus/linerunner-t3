@@ -6,29 +6,25 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
-import { FirestoreService } from "~/server/firebase";
 import { ScriptService } from "~/server/scriptService";
 import {
+  addShow,
   createShare,
-  findOwnShow,
   findShareByToken,
   findShareForSource,
+  findShow,
   newShareToken,
+  readShowNames,
   resolveShareContent,
   updateShare,
-} from "~/server/shares";
+} from "~/server/store";
 
 const tokenInput = z.object({ token: z.string().min(16).max(64) });
 const projectInput = z.object({ projectName: z.string().min(1) });
 
 // Every owner route resolves the show from the session email, never from the request
-const sessionEmail = (email: string | null | undefined) => {
-  if (!email) throw new TRPCError({ code: "UNAUTHORIZED" });
-  return email;
-};
-
 const requireOwnShow = async (email: string, projectName: string) => {
-  const show = await findOwnShow(email, projectName);
+  const show = await findShow(email, projectName);
   if (!show) throw new TRPCError({ code: "NOT_FOUND", message: "Show not found" });
   return show;
 };
@@ -49,14 +45,14 @@ const toView = (share: { id: string; data: { shareToken?: string | null; allowed
 export const shareRouter = createTRPCRouter({
   // The owner's share for one of their shows, or null
   getMine: protectedProcedure.input(projectInput).query(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const show = await requireOwnShow(email, input.projectName);
     const share = await findShareForSource(email, show.id);
     return share ? toView(share) : null;
   }),
 
   create: protectedProcedure.input(projectInput).mutation(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const show = await requireOwnShow(email, input.projectName);
     const existing = await findShareForSource(email, show.id);
     if (existing) {
@@ -75,7 +71,7 @@ export const shareRouter = createTRPCRouter({
 
   // A new link ends the old one
   newLink: protectedProcedure.input(projectInput).mutation(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const share = await requireOwnShare(email, input.projectName);
     const shareToken = newShareToken();
     await updateShare(share.id, { shareToken });
@@ -83,7 +79,7 @@ export const shareRouter = createTRPCRouter({
   }),
 
   turnOffLink: protectedProcedure.input(projectInput).mutation(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const share = await requireOwnShare(email, input.projectName);
     await updateShare(share.id, { shareToken: null });
     return toView({ id: share.id, data: { ...share.data, shareToken: null } });
@@ -92,7 +88,7 @@ export const shareRouter = createTRPCRouter({
   removeMember: protectedProcedure
     .input(projectInput.extend({ memberEmail: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      const email = sessionEmail(ctx.session.user.email);
+      const email = ctx.session.user.email;
       const share = await requireOwnShare(email, input.projectName);
       await updateShare(share.id, {
         allowedUsers: FieldValue.arrayRemove(input.memberEmail),
@@ -119,7 +115,7 @@ export const shareRouter = createTRPCRouter({
   }),
 
   join: protectedProcedure.input(tokenInput).mutation(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const share = await findShareByToken(input.token);
     const content = share && (await resolveShareContent(share.data));
     if (!share || !content) {
@@ -139,17 +135,17 @@ export const shareRouter = createTRPCRouter({
 
   // Copies a show shared with the caller into their own scripts
   copyToMine: protectedProcedure.input(projectInput).mutation(async ({ ctx, input }) => {
-    const email = sessionEmail(ctx.session.user.email);
+    const email = ctx.session.user.email;
     const { allData } = await ScriptService.getScripts("shared", email);
     const source = allData.find((p) => p.project === input.projectName);
     if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Show not found" });
 
-    const own = await ScriptService.getScripts("firestore", email);
+    const own = await readShowNames(email);
     let name = source.project;
-    for (let n = 1; own.projects.includes(name); n++) {
+    for (let n = 1; own.includes(name); n++) {
       name = `${source.project} (copy${n > 1 ? ` ${n}` : ""})`;
     }
-    await FirestoreService.addUserDocument(email, "uploaded_data", {
+    await addShow(email, {
       project: name,
       scenes: source.scenes,
       characters: source.characters ?? [],

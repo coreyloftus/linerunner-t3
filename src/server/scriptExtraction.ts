@@ -1,6 +1,6 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { TRPCError } from "@trpc/server";
-import { env } from "~/env";
+import { anthropicClient, toTRPCError } from "~/server/anthropic";
 import {
   SCRIPT_OUTPUT_SCHEMA,
   parseScriptResponse,
@@ -20,51 +20,12 @@ How to read it:
 - Leave out stage directions, including ones in parentheses inside a speech.
 - Put anything unreadable, skipped, or uncertain in warnings, each as one short sentence that names the page or scene.`;
 
-/** Turn Claude API failures into messages a user can act on */
-const toTRPCError = (err: unknown): TRPCError => {
-  if (err instanceof TRPCError) return err;
-  console.error("[script import] extraction failed:", err);
-  if (
-    err instanceof Anthropic.AuthenticationError ||
-    err instanceof Anthropic.PermissionDeniedError
-  ) {
-    return new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "PDF import is misconfigured: the API key was rejected.",
-    });
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: "Too many imports right now. Try again in a minute.",
-    });
-  }
-  if (err instanceof Anthropic.BadRequestError) {
-    return new TRPCError({
-      code: "BAD_REQUEST",
-      message: "The script reader could not open this PDF.",
-    });
-  }
-  return new TRPCError({
-    code: "INTERNAL_SERVER_ERROR",
-    message: "The script reader failed. Try again.",
-  });
-};
-
-export const scriptImportEnabled = () => !!env.ANTHROPIC_API_KEY;
-
 /** Send a script PDF to Claude and parse the scenes and lines it reads */
 export async function extractScript(
   pdfBase64: string,
   sourceFileName = "upload.pdf",
 ): Promise<{ show: ImportedShow; warnings: string[] }> {
-  if (!env.ANTHROPIC_API_KEY) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "PDF import is not set up yet.",
-    });
-  }
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const client = anthropicClient();
 
   try {
     // Streaming: a whole script is long output and would time out a plain request
@@ -126,6 +87,6 @@ export async function extractScript(
       });
     }
   } catch (err) {
-    throw toTRPCError(err);
+    throw toTRPCError(err, "script");
   }
 }
