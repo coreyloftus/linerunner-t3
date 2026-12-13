@@ -4,12 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-LineRunner is a theatre/script line-running application built with Next.js 14 and the T3 stack. It helps actors practice their lines by providing an interactive script runner with multiple data sources and playback modes.
+LineRunner is a theatre/script line-running application built with Next.js 16 and the T3 stack. It helps actors practice their lines by providing an interactive script runner with multiple data sources and playback modes.
 
 ## Tech Stack
 
-- **Framework**: Next.js 14 with App Router
-- **Database**: PostgreSQL with Prisma ORM
+- **Framework**: Next.js 16 with App Router
 - **Authentication**: NextAuth.js
 - **Backend**: tRPC for type-safe APIs
 - **UI**: React with Tailwind CSS and Radix UI components
@@ -22,11 +21,6 @@ LineRunner is a theatre/script line-running application built with Next.js 14 an
 ```bash
 # Start development server with debugging
 npm run dev
-
-# Database operations
-npm run db:push          # Push schema changes to database
-npm run db:studio        # Open Prisma Studio
-./start-database.sh      # Start local PostgreSQL container
 
 # Build and deployment
 npm run build
@@ -81,7 +75,6 @@ interface SceneJSON {
 - `src/server/api/routers/scriptData.ts` - tRPC router for script operations
 - `src/server/scriptService.ts` - Business logic for script data management
 - `src/server/firebase.ts` - Firestore integration
-- `prisma/schema.prisma` - Database schema with NextAuth models
 
 **Key Components:**
 
@@ -105,13 +98,6 @@ The `ScriptContext` manages:
 - Firestore access requires authenticated users
 - Admin functions restricted to specific email (`coreyloftus@gmail.com`)
 - Public scripts accessible without authentication
-
-## Database Setup
-
-1. Ensure Docker is installed
-2. Run `./start-database.sh` to start PostgreSQL container
-3. Set up `.env` file with `DATABASE_URL`
-4. Run `npm run db:push` to apply schema
 
 ## Key Development Patterns
 
