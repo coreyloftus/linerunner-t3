@@ -761,7 +761,6 @@ export const ScriptData = ({ data }: ScriptDataProps) => {
         projectName: selectedProject.name, // Use original project name for lookup
         sceneTitle: selectedScene, // Use original scene title for lookup
         updatedScript: updatedScript,
-        dataSource: "firestore",
       });
     } catch (error) {
       toast({

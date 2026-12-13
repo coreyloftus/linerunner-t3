@@ -1,25 +1,11 @@
 import { z } from "zod";
 import { SCRIPT_LIMITS } from "./script-limits";
+import type { LineJSON, ProjectJSON, SceneJSON } from "~/server/scriptService";
 
 export const PDF_IMPORTS_PER_MONTH = 10;
 export const MAX_SCRIPT_PDF_BYTES = 3 * 1024 * 1024;
 
-export interface ImportedLine {
-  characters: string[];
-  line: string;
-  sung?: boolean;
-}
-
-export interface ImportedScene {
-  title: string;
-  lines: ImportedLine[];
-}
-
-export interface ImportedShow {
-  project: string;
-  scenes: ImportedScene[];
-  characters: string[];
-}
+export type ImportedShow = ProjectJSON & { characters: string[] };
 
 export interface ScriptImportResult {
   show: ImportedShow;
@@ -121,11 +107,11 @@ export function parseScriptResponse(
   const { maxLinesPerScene, maxLineChars, maxNameChars, maxCharactersPerLine } =
     SCRIPT_LIMITS;
 
-  const scenes: ImportedScene[] = [];
+  const scenes: SceneJSON[] = [];
   out.scenes.forEach((rawScene, sceneIndex) => {
     const title =
       clip(clean(rawScene.title), maxNameChars) || `Scene ${sceneIndex + 1}`;
-    const lines: ImportedLine[] = [];
+    const lines: LineJSON[] = [];
     for (const raw of rawScene.lines) {
       const line = clean(raw.line);
       if (!line) continue;

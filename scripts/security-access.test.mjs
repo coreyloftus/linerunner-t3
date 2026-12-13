@@ -47,6 +47,7 @@ function fixtureDatabase() {
     doc: (id = `created-${++nextId}`) => ref(`${pathname}/${id}`),
     select: () => ref(pathname, "query"),
     limit: () => ref(pathname, "query"),
+    where: () => ({ ...ref(pathname, "query"), get: async () => { calls.push(["query", pathname]); return { size: 0, docs: [] }; } }),
     get: async () => {
       calls.push(["get", pathname]);
       return { size: count, docs: [{ id: "fixture", data: () => ({ project: "Private fixture", scenes: [] }) }] };
@@ -81,6 +82,7 @@ function fixtureDatabase() {
 function loadWithDatabase(db, extra = {}) {
   return loadServer({
     "~/server/auth": { getServerAuthSession: async () => null },
+    "~/env": { env: {} },
     "~/lib/firebase-admin": { adminDb: db },
     ...extra,
   });
@@ -88,26 +90,24 @@ function loadWithDatabase(db, extra = {}) {
 
 test("anonymous arbitrary collection reads and diagnostic queries are unavailable", async () => {
   const fixture = fixtureDatabase();
-  const router = loadWithDatabase(fixture.db)("src/server/api/routers/firebase.ts").firebaseRouter;
+  const router = loadWithDatabase(fixture.db)("src/server/api/routers/scriptData.ts").scriptData;
   const caller = router.createCaller(context(null));
   await assert.rejects(caller.queryDocuments({ collectionName: "users/victim@example.com/uploaded_data" }), { code: "NOT_FOUND" });
   await assert.rejects(caller.testConnection(), { code: "NOT_FOUND" });
-  await assert.rejects(caller.getUserDocuments({ subcollectionName: "uploaded_data" }), { code: "UNAUTHORIZED" });
+  for (const dataSource of ["firestore", "shared"]) {
+    await assert.rejects(caller.getAll({ dataSource }), { code: "UNAUTHORIZED" });
+    await assert.rejects(router.createCaller(context({ user: {} })).getAll({ dataSource }), { code: "UNAUTHORIZED" });
+  }
+  await assert.rejects(caller.createScript({ projectName: "Show", scenes: [{ title: "Scene", lines: [] }] }), { code: "UNAUTHORIZED" });
   assert.deepEqual(fixture.calls, []);
 });
 
 test("user routes stay within the caller's script collection", async () => {
   const fixture = fixtureDatabase();
-  const router = loadWithDatabase(fixture.db)("src/server/api/routers/firebase.ts").firebaseRouter;
+  const router = loadWithDatabase(fixture.db)("src/server/api/routers/scriptData.ts").scriptData;
   const caller = router.createCaller(context(session));
-  await assert.rejects(caller.deleteUserDocument({ subcollectionName: "usage", documentId: "2026-11" }), { code: "BAD_REQUEST" });
-  await assert.rejects(caller.deleteUserDocument({ subcollectionName: "uploaded_data", documentId: "show/nested/record" }), { code: "BAD_REQUEST" });
-  assert.deepEqual(fixture.calls, []);
-  assert.equal((await caller.getUserDocuments({ subcollectionName: "uploaded_data" })).success, true);
+  await caller.getAll({ dataSource: "firestore" });
   assert.deepEqual(fixture.calls, [["get", "users/owner@example.com/uploaded_data"]]);
-  await caller.deleteUserDocument({ subcollectionName: "uploaded_data", documentId: "show" });
-  assert.deepEqual(fixture.calls.at(-1), ["delete", "users/owner@example.com/uploaded_data/show"]);
-  await assert.rejects(router.createCaller(context({ user: {} })).getUserDocuments({ subcollectionName: "uploaded_data" }), { code: "UNAUTHORIZED" });
 });
 
 test("only matching verified provider emails create usable sessions", async () => {
@@ -132,19 +132,19 @@ test("only matching verified provider emails create usable sessions", async () =
   assert.equal(authOptions.debug, false);
 });
 
-test("local script names cannot write outside the script directory", async () => {
+test("script names cannot write outside the caller's script collection", async () => {
   const writes = [];
-  const load = loadWithDatabase(fixtureDatabase().db, {
+  const fixture = fixtureDatabase();
+  const load = loadWithDatabase(fixture.db, {
     fs: { ...fs, existsSync: () => true, writeFileSync: (name) => writes.push(name) },
-    "~/lib/sources": { LOCAL_SOURCE_ENABLED: true, DEMO_PROJECT: "demo" },
   });
-  const { ScriptService } = load("src/server/scriptService.ts");
-  for (const name of ["../../package", "..\\..\\package", "", "bad\0name"]) {
-    assert.equal((await ScriptService.saveScript(name, "Scene", [], "local")).success, false);
-  }
+  const caller = load("src/server/api/routers/scriptData.ts").scriptData.createCaller(context(session));
+  const result = await caller.createScript({ projectName: "../../package", dataSource: "local", scenes: [{ title: "Scene", lines: [] }] });
+  assert.equal(result.success, true);
   assert.deepEqual(writes, []);
-  assert.equal((await ScriptService.saveScript("My Show", "Scene", [], "local")).success, true);
-  assert.deepEqual(writes, [path.join(root, "data/sceneData/my-show.json")]);
+  const created = fixture.calls.filter(([op]) => op === "create");
+  assert.equal(created.length, 1);
+  assert.match(created[0][1], /^users\/owner@example\.com\/uploaded_data\/[^/]+$/);
 });
 
 test("NextAuth clears legacy sessions without verified email evidence", async () => {
@@ -167,8 +167,8 @@ test("NextAuth clears legacy sessions without verified email evidence", async ()
 
 test("concurrent show creation cannot claim the same last slot", async () => {
   const fixture = fixtureDatabase();
-  const { FirestoreService } = loadWithDatabase(fixture.db)("src/server/firebase.ts");
-  const results = await Promise.allSettled(Array.from({ length: 2 }, () => FirestoreService.addUserDocument("owner@example.com", "uploaded_data", { project: "Fixture", scenes: [] })));
+  const { addShow } = loadWithDatabase(fixture.db)("src/server/store.ts");
+  const results = await Promise.allSettled(Array.from({ length: 2 }, () => addShow("owner@example.com", { project: "Fixture", scenes: [] })));
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   assert.equal(results.find((r) => r.status === "rejected").reason.code, "FORBIDDEN");
   assert.equal(fixture.count(), 50);
