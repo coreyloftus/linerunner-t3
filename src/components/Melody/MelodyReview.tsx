@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FaPlay, FaPause, FaStop, FaPlus, FaTrash } from "react-icons/fa6";
+import { FaPlus, FaTrash } from "react-icons/fa6";
 import { api } from "~/trpc/react";
 import { Button } from "../ui/button";
 import { useMelodyPlayer } from "~/hooks/useMelodyPlayer";
 import { useShowData } from "~/hooks/useShowData";
 import { MelodyStaff } from "./MelodyStaff";
+import { labelClass, TransportButtons } from "./controls";
 import {
   badMeasures,
   DURATION_OPTIONS,
@@ -38,8 +39,6 @@ interface MelodyReviewProps extends ReviewInput {
 
 const inputClass =
   "w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
-const labelClass =
-  "text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground";
 // Same field look, sized by the row instead of full width
 const cueInputClass = inputClass.replace("w-full ", "");
 
@@ -232,25 +231,15 @@ export function MelodyReview({ id, draft: initial, warnings: sourceWarnings, onS
 
       {/* Playback */}
       <div className="flex flex-wrap items-center gap-2">
-        {player.isPlaying ? (
-          <Button variant="outline" size="sm" onClick={player.pause} className="gap-1.5">
-            <FaPause className="h-3 w-3" /> Pause
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void player.play(selected ?? undefined)}
-            disabled={player.isLoading || draft.notes.length === 0}
-            className="gap-1.5"
-          >
-            <FaPlay className="h-3 w-3" />
-            {player.isLoading ? "Loading piano…" : selected !== null ? "Play from note" : "Play"}
-          </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={player.stop} className="gap-1.5">
-          <FaStop className="h-3 w-3" /> Stop
-        </Button>
+        <TransportButtons
+          isPlaying={player.isPlaying}
+          isLoading={player.isLoading}
+          onPlay={() => void player.play(selected ?? undefined)}
+          onPause={player.pause}
+          onStop={player.stop}
+          playLabel={selected !== null ? "Play from note" : "Play"}
+          playDisabled={draft.notes.length === 0}
+        />
         <span className="text-xs text-muted-foreground">
           {draft.notes.length} notes · {measures.length} measures · {formatBeats(expectedBeats)} beats per measure
         </span>
