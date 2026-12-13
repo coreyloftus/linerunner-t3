@@ -1,55 +1,5 @@
 import { z } from "zod";
 
-export interface MelodyNote {
-  pitch: string | null; // scientific pitch, e.g. "C4", "F#4", "Bb3"; null = rest
-  beats: number; // duration in quarter-note beats
-  lyric?: string; // syllable under this note, hyphen kept for split words
-  tieToNext?: boolean;
-  measure: number; // 1-based
-}
-
-export type MelodySource = "local" | "public" | "shared" | "user";
-
-export interface MelodyLink {
-  projectName: string;
-  source: MelodySource;
-  sectionTitle: string;
-}
-
-/** A spoken line pinned to the start of a measure, e.g. dialogue over a vamp */
-export interface MelodySpokenCue {
-  measure: number;
-  character: string; // "" for a stage direction
-  line: string;
-}
-
-/** Another singer's line over the same measures, e.g. the other half of a duet */
-export interface MelodyPart {
-  name: string;
-  notes: MelodyNote[];
-}
-
-export interface Melody {
-  id: string;
-  title: string;
-  tempoBpm: number;
-  timeSignature: [number, number];
-  keySignature?: string;
-  pickupBeats?: number;
-  notes: MelodyNote[];
-  /** Who sings `notes`; set when the melody has other parts */
-  partName?: string;
-  otherParts?: MelodyPart[];
-  link?: MelodyLink;
-  spoken?: MelodySpokenCue[];
-  sourceFileName: string;
-  extractionModel: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type MelodyDraft = Omit<Melody, "id" | "createdAt" | "updatedAt">;
-
 export interface MelodySummary {
   id: string;
   title: string;
@@ -61,34 +11,37 @@ export interface MelodySummary {
 export const PITCH_PATTERN = /^([A-Ga-g])(##|bb|#|b)?(-?\d)$/;
 
 export const melodyNoteSchema = z.object({
+  // Scientific pitch, e.g. "C4", "F#4", "Bb3"; null = rest
   pitch: z
     .string()
     .regex(PITCH_PATTERN, "Pitch must look like C4, F#4 or Bb3")
     .nullable(),
-  beats: z.number().positive().max(16),
-  lyric: z.string().max(40).optional(),
+  beats: z.number().positive().max(16), // duration in quarter-note beats
+  lyric: z.string().max(40).optional(), // syllable under this note, hyphen kept for split words
   tieToNext: z.boolean().optional(),
-  measure: z.number().int().min(1),
+  measure: z.number().int().min(1), // 1-based
 });
 
-export const melodyLinkSchema = z.object({
+const melodyLinkSchema = z.object({
   projectName: z.string().min(1).max(200),
   source: z.enum(["local", "public", "shared", "user"]),
   sectionTitle: z.string().min(1).max(200),
 });
 
-export const melodyPartSchema = z.object({
+/** Another singer's line over the same measures, e.g. the other half of a duet */
+const melodyPartSchema = z.object({
   name: z.string().min(1).max(100),
   notes: z.array(melodyNoteSchema).max(2000),
 });
 
-export const melodySpokenCueSchema = z.object({
+/** A spoken line pinned to the start of a measure, e.g. dialogue over a vamp */
+const melodySpokenCueSchema = z.object({
   measure: z.number().int().min(1),
-  character: z.string().max(100),
+  character: z.string().max(100), // "" for a stage direction
   line: z.string().min(1).max(2000),
 });
 
-export const melodySchema = z.object({
+const melodySchema = z.object({
   id: z.string(),
   title: z.string().min(1).max(200),
   tempoBpm: z.number().min(20).max(300),
@@ -101,7 +54,7 @@ export const melodySchema = z.object({
   keySignature: z.string().max(40).optional(),
   pickupBeats: z.number().min(0).max(16).optional(),
   notes: z.array(melodyNoteSchema).max(2000),
-  partName: z.string().min(1).max(100).optional(),
+  partName: z.string().min(1).max(100).optional(), // who sings `notes`; set when the melody has other parts
   otherParts: z.array(melodyPartSchema).max(8).optional(),
   link: melodyLinkSchema.optional(),
   spoken: z.array(melodySpokenCueSchema).max(500).optional(),
@@ -116,6 +69,14 @@ export const melodyDraftSchema = melodySchema.omit({
   createdAt: true,
   updatedAt: true,
 });
+
+export type MelodyNote = z.infer<typeof melodyNoteSchema>;
+export type MelodyLink = z.infer<typeof melodyLinkSchema>;
+export type MelodySource = MelodyLink["source"];
+export type MelodySpokenCue = z.infer<typeof melodySpokenCueSchema>;
+export type MelodyPart = z.infer<typeof melodyPartSchema>;
+export type Melody = z.infer<typeof melodySchema>;
+export type MelodyDraft = z.infer<typeof melodyDraftSchema>;
 
 /** Beats one full measure holds, in quarter notes */
 export const measureLength = ([top, bottom]: [number, number]): number =>
@@ -164,6 +125,54 @@ export const withMainPart = <M extends Pick<Melody, "notes" | "partName" | "othe
 export const totalBeats = (notes: MelodyNote[]): number =>
   notes.reduce((sum, n) => sum + n.beats, 0);
 
+export interface NoteRange {
+  start: number; // first note index
+  end: number; // last note index, inclusive
+}
+
+/** Note indexes from measure `from` through measure `to` (either order); null when none fall inside */
+export const loopRange = (notes: MelodyNote[], from: number, to: number): NoteRange | null => {
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  const start = notes.findIndex((n) => n.measure >= lo);
+  let end = -1;
+  notes.forEach((n, i) => {
+    if (n.measure <= hi) end = i;
+  });
+  return start >= 0 && end >= start ? { start, end } : null;
+};
+
+export interface ScheduledNote {
+  index: number;
+  startBeat: number;
+  pitch: string | null; // null = rest or tied continuation (no attack)
+  soundingBeats: number; // tied chains merged into one attack
+}
+
+/** One attack per untied note or tie chain; every note still gets a highlight slot */
+export const buildSchedule = (
+  notes: MelodyNote[],
+  starts: (number | null)[] = noteStartBeats(notes),
+): ScheduledNote[] => {
+  return notes.flatMap((note, i) => {
+    const prev = notes[i - 1];
+    const continuesTie = !!prev?.tieToNext && prev.pitch === note.pitch;
+    if (starts[i] === null) return [];
+    if (note.pitch === null || continuesTie) {
+      return { index: i, startBeat: starts[i]!, pitch: null, soundingBeats: 0 };
+    }
+    let beats = note.beats;
+    for (let j = i; notes[j]?.tieToNext && notes[j + 1]?.pitch === note.pitch; j++) {
+      beats += notes[j + 1]!.beats;
+    }
+    return { index: i, startBeat: starts[i]!, pitch: note.pitch, soundingBeats: beats };
+  });
+};
+
+/** Attacks for the other parts, placed on the main part's timeline */
+export const buildOtherSchedule = (notes: MelodyNote[], others: MelodyNote[][]): ScheduledNote[] =>
+  others.flatMap((part) => buildSchedule(part, alignedStartBeats(notes, part)).filter((ev) => ev.pitch));
+
 const LETTER_SEMITONES: Record<string, number> = {
   C: 0,
   D: 2,
@@ -182,7 +191,7 @@ const ACCIDENTAL: Record<string, number> = {
 };
 
 /** MIDI number for a scientific pitch (C4 = 60), or null when unparseable */
-export const pitchToMidi = (pitch: string): number | null => {
+const pitchToMidi = (pitch: string): number | null => {
   const m = PITCH_PATTERN.exec(pitch.trim());
   if (!m) return null;
   const letter = m[1]!.toUpperCase();

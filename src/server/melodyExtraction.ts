@@ -12,7 +12,7 @@ import {
 
 const DEFAULT_MODEL = "claude-opus-5-5";
 
-export const extractionModel = () =>
+const extractionModel = () =>
   env.MELODY_EXTRACTION_MODEL ?? DEFAULT_MODEL;
 
 // Strict tool schema: every property required, optional values are nullable
@@ -228,11 +228,11 @@ export async function extractMelody(
   }
 
   return {
-    melody: draft.data as MelodyDraft,
+    melody: draft.data,
     warnings: [
       ...out.warnings,
       ...extraWarnings,
-      ...validateMelody(draft.data as MelodyDraft),
+      ...validateMelody(draft.data),
     ],
   };
 }
