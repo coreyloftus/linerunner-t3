@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The Web Speech API isn't in TypeScript's dom lib yet — declare what we use
 interface SpeechRecognitionResultLike {
@@ -96,7 +96,6 @@ export function useSpeechMatch({
   const [transcript, setTranscript] = useState("");
   const [ratio, setRatio] = useState(0);
 
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const matchedRef = useRef(false);
   // Keep the latest values in refs so the recognition callback never goes stale
   const targetRef = useRef(targetText);
@@ -172,7 +171,6 @@ export function useSpeechMatch({
     try {
       recognition.start();
       setListening(true);
-      recognitionRef.current = recognition;
     } catch {
       setListening(false);
     }
@@ -186,16 +184,11 @@ export function useSpeechMatch({
       } catch {
         // already stopped
       }
-      recognitionRef.current = null;
       setListening(false);
       setTranscript("");
       setRatio(0);
     };
   }, [active, threshold]);
 
-  const stop = useCallback(() => {
-    recognitionRef.current?.abort();
-  }, []);
-
-  return { supported, listening, transcript, ratio, stop };
+  return { supported, listening, transcript, ratio };
 }
