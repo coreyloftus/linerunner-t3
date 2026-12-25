@@ -10,9 +10,12 @@
     "build": "next build",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "dev": "NODE_OPTIONS='--inspect' next dev",
+    "dev": "next dev",
+    "dev:inspect": "NODE_OPTIONS='--inspect' next dev",
     "postinstall": "prisma generate",
-    "lint": "eslint src --ext .ts,.tsx",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint & p1=$!; npm run typecheck & p2=$!; rc=0; wait $p1 || rc=$?; wait $p2 || rc=$?; exit $rc",
     "start": "next start"
   },
   "dependencies": {
