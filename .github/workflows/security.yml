@@ -17,6 +17,15 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .next/cache
+            node_modules/.cache
+          key: nextjs-verify-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', '.eslintrc.cjs') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-verify-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', '.eslintrc.cjs') }}-
+            nextjs-verify-${{ runner.os }}-
       - run: npm ci
       - run: npm run build
         env:
@@ -28,7 +37,15 @@ jobs:
           GOOGLE_CLIENT_SECRET: local-test
           DISCORD_CLIENT_ID: local-test
           DISCORD_CLIENT_SECRET: local-test
-      - run: npm run lint
-      - run: npx tsc --noEmit
-      - run: node --test scripts/security-*.test.mjs
-      - run: npm audit --audit-level=moderate
+      - name: Run lint, typecheck, tests, and audit in parallel
+        run: |
+          npm run lint & p1=$!
+          npm run typecheck & p2=$!
+          node --test scripts/security-*.test.mjs & p3=$!
+          npm audit --audit-level=moderate & p4=$!
+          rc=0
+          wait $p1 || rc=$?
+          wait $p2 || rc=$?
+          wait $p3 || rc=$?
+          wait $p4 || rc=$?
+          exit $rc

@@ -5,6 +5,15 @@ await import("./src/env.js");
 /** @type {import("next").NextConfig} */
 const config = {
   poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: [
+      "react-icons",
+      "@radix-ui/react-icons",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-select",
+      "@radix-ui/react-toast",
+    ],
+  },
   async headers() {
     return [
       {
