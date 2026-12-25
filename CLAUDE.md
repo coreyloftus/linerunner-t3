@@ -129,4 +129,13 @@ Run linting before commits:
 npm run lint
 ```
 
+To test signed-in pages, run the app against a local Firestore emulator:
+
+```bash
+npm run dev:emulator             # next dev
+npm run dev:emulator -- --start  # next build, then next start
+```
+
+Wait for the `READY <url>` line. The next lines give the session cookie for a test user who already has one show. This needs no `.env` and cannot write to production; plain `npm run dev` uses the production Firestore from `.env`. Do not start the emulator with `npx firebase-tools`: it needs Java 25.
+
 The codebase uses TypeScript strict mode and ESLint with Next.js configuration.
