@@ -86,13 +86,10 @@
   "overrides": {
     "zod": "$zod",
     "@grpc/grpc-js": "^1.13.6",
-    "sucrase": {
-      "glob": "^14.0.2"
-    },
     "@next/eslint-plugin-next": {
-      "glob": "^14.0.2"
+      "glob": "^14.0.9"
     },
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
     "uuid@<11.1.1": "^11.1.1"
   }
 }
