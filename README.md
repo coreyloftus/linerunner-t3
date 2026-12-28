@@ -44,10 +44,6 @@ git clone [repository-url](https://github.com/coreyloftus/linerunner-t3)
 cd linerunner
 npm install
 
-# Set up your database
-./start-database.sh    # Starts local PostgreSQL container
-npm run db:push       # Apply database schema
-
 # Launch the app
 npm run dev           # Starts development server with debugging
 
@@ -66,10 +62,9 @@ LineRunner comes loaded with a demo script to get you started:
 
 This isn't just another CRUD app — LineRunner leverages modern web technologies to create a genuinely useful tool for performers:
 
-- **Framework**: Next.js 14 (App Router architecture)
-- **Backend**: T3 Stack (tRPC + NextAuth + Prisma)
-- **Database**: PostgreSQL with Prisma ORM
-- **Cloud Storage**: Firebase/Firestore for script sharing
+- **Framework**: Next.js 16 (App Router architecture)
+- **Backend**: T3 Stack (tRPC + NextAuth)
+- **Storage**: Firebase/Firestore for scripts and sharing
 - **UI**: React with Radix UI primitives and Tailwind styling
 - **Interactions**: @dnd-kit for smooth drag-and-drop script editing
 - **State**: React Context for global app state management
