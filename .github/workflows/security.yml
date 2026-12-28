@@ -17,6 +17,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - run: npm ci
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -26,7 +27,6 @@ jobs:
           restore-keys: |
             nextjs-verify-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', '.eslintrc.cjs') }}-
             nextjs-verify-${{ runner.os }}-
-      - run: npm ci
       - run: npm run build
         env:
           SKIP_ENV_VALIDATION: "1"
