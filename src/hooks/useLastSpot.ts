@@ -1,10 +1,10 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { api } from "~/trpc/react";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { type AppMode } from "~/lib/app-mode";
 import { type LastSpot } from "~/lib/last-spot";
 
@@ -23,7 +23,7 @@ export function useLastSpot(mode: AppMode, setMode: (mode: AppMode) => void) {
     pendingLineIndex,
     setPendingLineIndex,
     queryParams,
-  } = useContext(ScriptContext);
+  } = useScriptContext();
   const [restored, setRestored] = useState(false);
   const lastSaved = useRef("");
 
@@ -88,7 +88,7 @@ export function useLastSpot(mode: AppMode, setMode: (mode: AppMode) => void) {
 // Jumps to the restored line once the scene has lines to show
 export function useRestoreLine(lineCount: number) {
   const { pendingLineIndex, setPendingLineIndex, setCurrentLineIndex } =
-    useContext(ScriptContext);
+    useScriptContext();
 
   useEffect(() => {
     if (pendingLineIndex === null || lineCount === 0) return;

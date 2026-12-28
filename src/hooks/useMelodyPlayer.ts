@@ -3,21 +3,18 @@
 import type * as ToneNS from "tone";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  alignedStartBeats,
+  buildOtherSchedule,
+  buildSchedule,
   noteStartBeats,
   totalBeats,
   transpose,
   type Melody,
   type MelodyNote,
+  type NoteRange,
 } from "~/lib/melody";
 
 type ToneModule = typeof ToneNS;
 type Sampler = InstanceType<ToneModule["Sampler"]>;
-
-export interface NoteRange {
-  start: number; // first note index
-  end: number; // last note index, inclusive
-}
 
 // Salamander subset in public/audio/piano, every minor third A1–C7
 const SAMPLE_URLS: Record<string, string> = Object.fromEntries(
@@ -30,37 +27,6 @@ const RELEASE_FRACTION = 0.9;
 const TAIL_SECONDS = 1.5;
 const RESUME_TIMEOUT_MS = 1000;
 const NO_PARTS: MelodyNote[][] = [];
-
-interface ScheduledNote {
-  index: number;
-  startBeat: number;
-  pitch: string | null; // null = rest or tied continuation (no attack)
-  soundingBeats: number; // tied chains merged into one attack
-}
-
-/** One attack per untied note or tie chain; every note still gets a highlight slot */
-export const buildSchedule = (
-  notes: MelodyNote[],
-  starts: (number | null)[] = noteStartBeats(notes),
-): ScheduledNote[] => {
-  return notes.flatMap((note, i) => {
-    const prev = notes[i - 1];
-    const continuesTie = !!prev?.tieToNext && prev.pitch === note.pitch;
-    if (starts[i] === null) return [];
-    if (note.pitch === null || continuesTie) {
-      return { index: i, startBeat: starts[i]!, pitch: null, soundingBeats: 0 };
-    }
-    let beats = note.beats;
-    for (let j = i; notes[j]?.tieToNext && notes[j + 1]?.pitch === note.pitch; j++) {
-      beats += notes[j + 1]!.beats;
-    }
-    return { index: i, startBeat: starts[i]!, pitch: note.pitch, soundingBeats: beats };
-  });
-};
-
-/** Attacks for the other parts, placed on the main part's timeline */
-const buildOtherSchedule = (notes: MelodyNote[], others: MelodyNote[][]): ScheduledNote[] =>
-  others.flatMap((part) => buildSchedule(part, alignedStartBeats(notes, part)).filter((ev) => ev.pitch));
 
 const createSampler = (Tone: ToneModule): Promise<Sampler> =>
   new Promise((resolve, reject) => {

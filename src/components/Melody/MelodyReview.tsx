@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
-import { FaPlay, FaPause, FaStop, FaPlus, FaTrash } from "react-icons/fa6";
+import { FaPlus, FaTrash } from "react-icons/fa6";
 import { api } from "~/trpc/react";
 import { Button } from "../ui/button";
 import { useMelodyPlayer } from "~/hooks/useMelodyPlayer";
+import { useShowData } from "~/hooks/useShowData";
 import { MelodyStaff } from "./MelodyStaff";
+import { labelClass, TransportButtons } from "./controls";
 import {
   badMeasures,
   DURATION_OPTIONS,
@@ -38,8 +39,6 @@ interface MelodyReviewProps extends ReviewInput {
 
 const inputClass =
   "w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
-const labelClass =
-  "text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground";
 // Same field look, sized by the row instead of full width
 const cueInputClass = inputClass.replace("w-full ", "");
 
@@ -106,17 +105,9 @@ export function MelodyReview({ id, draft: initial, warnings: sourceWarnings, onS
     setSelected(remaining > 0 ? Math.min(i, remaining - 1) : null);
   };
 
-  const { data: session } = useSession();
-  const linkSource = draft.link?.source === "user" ? "firestore" : (draft.link?.source ?? "local");
-  const { data: linkData } = api.scriptData.getAll.useQuery(
-    { dataSource: linkSource },
-    {
-      refetchOnWindowFocus: false,
-      enabled: !!draft.link && (linkSource === "local" || linkSource === "public" || !!session?.user),
-    },
-  );
+  const { bySource } = useShowData();
   const sectionLines = draft.link
-    ? linkData?.allData
+    ? bySource[draft.link.source]?.allData
         .find((p) => p.project === draft.link!.projectName)
         ?.scenes.find((s) => s.title === draft.link!.sectionTitle)?.lines
     : undefined;
@@ -240,25 +231,15 @@ export function MelodyReview({ id, draft: initial, warnings: sourceWarnings, onS
 
       {/* Playback */}
       <div className="flex flex-wrap items-center gap-2">
-        {player.isPlaying ? (
-          <Button variant="outline" size="sm" onClick={player.pause} className="gap-1.5">
-            <FaPause className="h-3 w-3" /> Pause
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void player.play(selected ?? undefined)}
-            disabled={player.isLoading || draft.notes.length === 0}
-            className="gap-1.5"
-          >
-            <FaPlay className="h-3 w-3" />
-            {player.isLoading ? "Loading piano…" : selected !== null ? "Play from note" : "Play"}
-          </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={player.stop} className="gap-1.5">
-          <FaStop className="h-3 w-3" /> Stop
-        </Button>
+        <TransportButtons
+          isPlaying={player.isPlaying}
+          isLoading={player.isLoading}
+          onPlay={() => void player.play(selected ?? undefined)}
+          onPause={player.pause}
+          onStop={player.stop}
+          playLabel={selected !== null ? "Play from note" : "Play"}
+          playDisabled={draft.notes.length === 0}
+        />
         <span className="text-xs text-muted-foreground">
           {draft.notes.length} notes · {measures.length} measures · {formatBeats(expectedBeats)} beats per measure
         </span>
@@ -530,18 +511,7 @@ interface LinkOption {
 }
 
 function LinkPicker({ value, onChange }: { value?: MelodyLink; onChange: (link?: MelodyLink) => void }) {
-  const { data: session } = useSession();
-  const opts = { refetchOnWindowFocus: false };
-  const { data: userData } = api.scriptData.getAll.useQuery(
-    { dataSource: "firestore" },
-    { ...opts, enabled: !!session?.user },
-  );
-  const { data: sharedData } = api.scriptData.getAll.useQuery(
-    { dataSource: "shared" },
-    { ...opts, enabled: !!session?.user },
-  );
-  const { data: publicData } = api.scriptData.getAll.useQuery({ dataSource: "public" }, opts);
-  const { data: localData } = api.scriptData.getAll.useQuery({ dataSource: "local" }, opts);
+  const { bySource } = useShowData();
 
   const projects: LinkOption[] = useMemo(() => {
     const out: LinkOption[] = [];
@@ -554,12 +524,12 @@ function LinkPicker({ value, onChange }: { value?: MelodyLink; onChange: (link?:
           sections: p.scenes.map((s) => s.title),
         }),
       );
-    add("user", userData);
-    add("shared", sharedData);
-    add("public", publicData);
-    add("local", localData);
+    add("user", bySource.user);
+    add("shared", bySource.shared);
+    add("public", bySource.public);
+    add("local", bySource.local);
     return out;
-  }, [userData, sharedData, publicData, localData]);
+  }, [bySource.user, bySource.shared, bySource.public, bySource.local]);
 
   const projectKey = value ? `${value.source}::${value.projectName}` : "";
   const project = projects.find((p) => p.key === projectKey);

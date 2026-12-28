@@ -1,14 +1,14 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { saveAs } from "file-saver";
-import { FiMinus, FiPlus } from "react-icons/fi";
-import { FaPlay, FaPause, FaStop, FaPen, FaDownload, FaTrash, FaRepeat, FaSliders } from "react-icons/fa6";
+import { FaPen, FaDownload, FaTrash, FaRepeat, FaSliders } from "react-icons/fa6";
 import { Button } from "../ui/button";
 import { renderWav, useMelodyPlayer } from "~/hooks/useMelodyPlayer";
 import { MelodyPanel } from "./MelodyPanel";
-import { groupByMeasure, melodyParts, withMainPart, type Melody } from "~/lib/melody";
-import { ScriptContext } from "~/app/context";
+import { labelClass, Segmented, Stepper, TransportButtons } from "./controls";
+import { groupByMeasure, loopRange, melodyParts, withMainPart, type Melody } from "~/lib/melody";
+import { useScriptContext } from "~/app/context";
 import {
   clampStaffScale,
   STAFF_SCALE_MAX,
@@ -22,15 +22,6 @@ interface MelodyPlayerProps {
   onEdit: () => void;
   onDelete: () => Promise<void>;
 }
-
-const labelClass = "text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground";
-const stepButton =
-  "flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-raised text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
-
-const segmentButton = (active: boolean) =>
-  `rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-    active ? "bg-accent text-accent-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-  }`;
 
 const TEMPO_MIN = 50;
 const TEMPO_MAX = 150;
@@ -67,7 +58,7 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
   const others = useMemo(() => (melody.otherParts ?? []).map((p) => p.notes), [melody.otherParts]);
   const othersVelocity = othersMix === "soft" ? SOFT_VELOCITY : 1;
   const player = useMelodyPlayer(melody, others, othersVelocity);
-  const { melodyPreferences, setMelodyPreferences, displayPreferences } = useContext(ScriptContext);
+  const { melodyPreferences, setMelodyPreferences, displayPreferences } = useScriptContext();
   const { view, staffScale } = melodyPreferences;
   const measures = useMemo(() => groupByMeasure(melody.notes), [melody.notes]);
   const measureNumbers = measures.map(([m]) => m);
@@ -81,22 +72,16 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
   const tempoPercent = Math.round(player.tempoScale * 100);
   const { setLoop, loop } = player;
 
-  const loopRange = useMemo(() => {
-    const lo = Math.min(loopStart, loopEnd);
-    const hi = Math.max(loopStart, loopEnd);
-    const start = melody.notes.findIndex((n) => n.measure >= lo);
-    let end = -1;
-    melody.notes.forEach((n, i) => {
-      if (n.measure <= hi) end = i;
-    });
-    return start >= 0 && end >= start ? { start, end } : null;
-  }, [loopStart, loopEnd, melody.notes]);
+  const selectedLoop = useMemo(
+    () => loopRange(melody.notes, loopStart, loopEnd),
+    [loopStart, loopEnd, melody.notes],
+  );
 
   // Keep an active loop in step with its measure selects
   useEffect(() => {
-    if (loop) setLoop(loopRange);
+    if (loop) setLoop(selectedLoop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loopRange]);
+  }, [selectedLoop]);
 
   const setStaffScale = (next: number) =>
     setMelodyPreferences((prev) => ({ ...prev, staffScale: clampStaffScale(next) }));
@@ -133,127 +118,61 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
         </h3>
 
         <div className="flex gap-1.5">
-          {player.isPlaying ? (
-            <Button
-              size="sm"
-              onClick={player.pause}
-              aria-label="Pause"
-              className="min-w-[44px] gap-1.5 bg-accent text-accent-foreground hover:bg-accent/90 dark:bg-accent dark:text-accent-foreground md:min-h-0"
-            >
-              <FaPause className="h-3 w-3" /> <span className="hidden md:inline">Pause</span>
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => void player.play()}
-              disabled={player.isLoading}
-              aria-label={player.isLoading ? "Loading piano" : "Play"}
-              className="min-w-[44px] gap-1.5 bg-accent text-accent-foreground hover:bg-accent/90 dark:bg-accent dark:text-accent-foreground md:min-h-0"
-            >
-              <FaPlay className="h-3 w-3" />{" "}
-              <span className="hidden md:inline">{player.isLoading ? "Loading piano…" : "Play"}</span>
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={player.stop} aria-label="Stop" className="min-w-[44px] gap-1.5 md:min-h-0">
-            <FaStop className="h-3 w-3" /> <span className="hidden md:inline">Stop</span>
-          </Button>
+          <TransportButtons
+            toolbar
+            isPlaying={player.isPlaying}
+            isLoading={player.isLoading}
+            onPlay={() => void player.play()}
+            onPause={player.pause}
+            onStop={player.stop}
+          />
         </div>
 
-        <div className="flex items-center gap-1.5" title={`${Math.round(melody.tempoBpm * player.tempoScale)} bpm`}>
-          <span className={labelClass}>Tempo</span>
-          <button
-            type="button"
-            className={stepButton}
-            disabled={tempoPercent <= TEMPO_MIN}
-            onClick={() => player.setTempoScale(Math.max(TEMPO_MIN, tempoPercent - TEMPO_STEP) / 100)}
-            aria-label="Slower"
-          >
-            <FiMinus className="h-4 w-4" />
-          </button>
-          <span className="w-11 text-center text-sm font-medium">{tempoPercent}%</span>
-          <button
-            type="button"
-            className={stepButton}
-            disabled={tempoPercent >= TEMPO_MAX}
-            onClick={() => player.setTempoScale(Math.min(TEMPO_MAX, tempoPercent + TEMPO_STEP) / 100)}
-            aria-label="Faster"
-          >
-            <FiPlus className="h-4 w-4" />
-          </button>
-        </div>
+        <Stepper
+          label="Tempo"
+          title={`${Math.round(melody.tempoBpm * player.tempoScale)} bpm`}
+          value={`${tempoPercent}%`}
+          downDisabled={tempoPercent <= TEMPO_MIN}
+          upDisabled={tempoPercent >= TEMPO_MAX}
+          onDown={() => player.setTempoScale(Math.max(TEMPO_MIN, tempoPercent - TEMPO_STEP) / 100)}
+          onUp={() => player.setTempoScale(Math.min(TEMPO_MAX, tempoPercent + TEMPO_STEP) / 100)}
+          downLabel="Slower"
+          upLabel="Faster"
+        />
 
         {parts.length > 1 && (
           <>
-            <div role="group" aria-label="Part" className="flex rounded-lg border border-border bg-surface p-0.5">
-              {parts.map((p, i) => (
-                <button
-                  key={p.name}
-                  type="button"
-                  aria-pressed={focusPart === i}
-                  onClick={() => setFocusPart(i)}
-                  className={segmentButton(focusPart === i)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Part"
+              options={parts.map((p, i) => ({ v: i, label: p.name }))}
+              value={focusPart}
+              onChange={setFocusPart}
+            />
             <div className="flex items-center gap-1.5">
               <span className={labelClass}>{parts.length > 2 ? "Others" : parts.find((_, i) => i !== focusPart)?.name}</span>
-              <div role="group" aria-label="Other parts" className="flex rounded-lg border border-border bg-surface p-0.5">
-                {OTHERS_MIXES.map(({ v, label }) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-pressed={othersMix === v}
-                    onClick={() => setOthersMix(v)}
-                    className={segmentButton(othersMix === v)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented label="Other parts" options={OTHERS_MIXES} value={othersMix} onChange={setOthersMix} />
             </div>
           </>
         )}
 
-        <div role="group" aria-label="View" className="flex rounded-lg border border-border bg-surface p-0.5">
-          {VIEWS.map(({ v, label }) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setMelodyPreferences((prev) => ({ ...prev, view: v }))}
-              className={segmentButton(view === v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="View"
+          options={VIEWS}
+          value={view}
+          onChange={(v) => setMelodyPreferences((prev) => ({ ...prev, view: v }))}
+        />
 
-        <div className="flex items-center gap-1.5">
-          <span className={labelClass}>Zoom</span>
-          <button
-            type="button"
-            className={stepButton}
-            disabled={view === "lyrics" || staffScale <= STAFF_SCALE_MIN}
-            onClick={() => setStaffScale(staffScale - STAFF_SCALE_STEP)}
-            aria-label="Zoom out"
-          >
-            <FiMinus className="h-4 w-4" />
-          </button>
-          <span className={`w-11 text-center text-sm font-medium ${view === "lyrics" ? "opacity-50" : ""}`}>
-            {Math.round(staffScale * 100)}%
-          </span>
-          <button
-            type="button"
-            className={stepButton}
-            disabled={view === "lyrics" || staffScale >= STAFF_SCALE_MAX}
-            onClick={() => setStaffScale(staffScale + STAFF_SCALE_STEP)}
-            aria-label="Zoom in"
-          >
-            <FiPlus className="h-4 w-4" />
-          </button>
-        </div>
+        <Stepper
+          label="Zoom"
+          value={`${Math.round(staffScale * 100)}%`}
+          dimmed={view === "lyrics"}
+          downDisabled={view === "lyrics" || staffScale <= STAFF_SCALE_MIN}
+          upDisabled={view === "lyrics" || staffScale >= STAFF_SCALE_MAX}
+          onDown={() => setStaffScale(staffScale - STAFF_SCALE_STEP)}
+          onUp={() => setStaffScale(staffScale + STAFF_SCALE_STEP)}
+          downLabel="Zoom out"
+          upLabel="Zoom in"
+        />
 
         <button
           type="button"
@@ -277,18 +196,7 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
         >
           <div className="flex items-center gap-1.5">
             <span className={labelClass}>Octave</span>
-            <div className="flex rounded-lg border border-border bg-surface p-0.5">
-              {OCTAVES.map(({ v, label }) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => player.setOctaveShift(v)}
-                  className={segmentButton(player.octaveShift === v)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Octave" options={OCTAVES} value={player.octaveShift} onChange={player.setOctaveShift} />
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -320,7 +228,7 @@ export function MelodyPlayer({ melody: saved, onEdit, onDelete }: MelodyPlayerPr
             </select>
             <button
               type="button"
-              onClick={() => setLoop(loop ? null : loopRange)}
+              onClick={() => setLoop(loop ? null : selectedLoop)}
               aria-pressed={!!loop}
               className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors ${
                 loop ? "border-accent bg-accent text-accent-foreground" : "border-border text-muted-foreground hover:text-foreground"

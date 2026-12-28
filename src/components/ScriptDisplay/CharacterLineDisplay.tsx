@@ -1,5 +1,6 @@
-import { useContext, useEffect, useRef } from "react";
-import { ScriptContext, type ColorPreset } from "~/app/context";
+import { useEffect, useRef } from "react";
+import { useScriptContext } from "~/app/context";
+import { type ColorPreset } from "~/lib/preferences";
 import { LineAudioButton } from "./LineAudioButton";
 
 interface CharacterLineDisplayProps {
@@ -37,9 +38,6 @@ const COLOR_CLASS_MAP: Record<ColorPreset, string> = {
   "stone-400": "text-stone-400",
 };
 
-// Styling for multi-character (ensemble/duet) lines - just alignment, no background
-const multiCharacterContainerStyling = "";
-
 // Helper to check if user is in the line's characters
 const isUserLine = (characters: string[], selectedCharacter: string) =>
   characters.includes(selectedCharacter);
@@ -65,22 +63,11 @@ export const CharacterLineDisplay = ({
   showAll = false,
 }: CharacterLineDisplayProps) => {
   const lines = script?.lines ?? [];
-  const { displayPreferences } = useContext(ScriptContext);
+  const { displayPreferences } = useScriptContext();
   const currentRef = useRef<HTMLLIElement | null>(null);
 
-  // Get color class based on line type (uses character color preferences)
-  const getLineColorClass = (characters: string[]): string => {
-    if (isMultiCharacter(characters)) {
-      return COLOR_CLASS_MAP[displayPreferences.sharedLineColor];
-    }
-    if (isUserLine(characters, selectedCharacter)) {
-      return COLOR_CLASS_MAP[displayPreferences.ownCharacterColor];
-    }
-    return COLOR_CLASS_MAP[displayPreferences.otherCharacterColor];
-  };
-
-  // Get color class for character name
-  const getNameColorClass = (characters: string[]): string => {
+  // Color class for a line's name and text (uses character color preferences)
+  const getColorClass = (characters: string[]): string => {
     if (isMultiCharacter(characters)) {
       return COLOR_CLASS_MAP[displayPreferences.sharedLineColor];
     }
@@ -135,7 +122,6 @@ export const CharacterLineDisplay = ({
     index: number,
   ) => {
     const sameAsPrev = isSameCharactersAsPrev(index);
-    const isMulti = isMultiCharacter(line.characters);
     const own = isOwnSolo(line.characters, selectedCharacter);
     return (
       <li
@@ -143,18 +129,18 @@ export const CharacterLineDisplay = ({
         className={`flex flex-col justify-center gap-2 px-3 py-3 transition-opacity hover:opacity-100 ${showAll ? "" : "opacity-50"}`}
       >
         <div
-          className={`flex flex-col gap-0.5 ${getAlignmentClass(line.characters)} ${isMulti ? multiCharacterContainerStyling : ""} ${own ? "border-l-[3px] border-accent/60 pl-4" : ""}`}
+          className={`flex flex-col gap-0.5 ${getAlignmentClass(line.characters)} ${own ? "border-l-[3px] border-accent/60 pl-4" : ""}`}
         >
           {!sameAsPrev && !own && (
             <p
-              className={`font-sans text-[0.8em] font-semibold uppercase tracking-[0.1em] ${getNameColorClass(line.characters) || "text-muted-foreground"}`}
+              className={`font-sans text-[0.8em] font-semibold uppercase tracking-[0.1em] ${getColorClass(line.characters) || "text-muted-foreground"}`}
             >
               {formatCharacters(line.characters)}
             </p>
           )}
           {/* sung & spoken lines have different styling */}
           <p
-            className={`font-reading text-[1.3em] leading-snug ${line.sung ? "italic" : ""} ${getLineColorClass(line.characters)}`}
+            className={`font-reading text-[1.3em] leading-snug ${line.sung ? "italic" : ""} ${getColorClass(line.characters)}`}
           >
             {line.sung ? line.line.toUpperCase() : line.line}
           </p>
@@ -183,7 +169,6 @@ export const CharacterLineDisplay = ({
         {/* current line display */}
         {(() => {
           const currentChars = lines[currentLineIndex]?.characters ?? [];
-          const isMulti = isMultiCharacter(currentChars);
           const isSung = lines[currentLineIndex]?.sung === true;
           const fullLine = lines[currentLineIndex]?.line ?? "";
           const lineText = showAll
@@ -197,14 +182,14 @@ export const CharacterLineDisplay = ({
               className="flex flex-col justify-center gap-2 px-1 py-1"
             >
               <div
-                className={`flex flex-col gap-1 px-2 py-3 ${currentChars.length > 0 ? getAlignmentClass(currentChars) : ""} ${isMulti ? multiCharacterContainerStyling : ""} ${own ? "border-l-[3px] border-accent pl-4" : ""}`}
+                className={`flex flex-col gap-1 px-2 py-3 ${currentChars.length > 0 ? getAlignmentClass(currentChars) : ""} ${own ? "border-l-[3px] border-accent pl-4" : ""}`}
               >
                 {/* only show char name if diff characters in current line */}
                 {!isSameCharactersAsPrev(currentLineIndex) &&
                   currentChars.length > 0 &&
                   !own && (
                     <p
-                      className={`font-sans text-[0.85em] font-semibold uppercase tracking-[0.1em] ${getNameColorClass(currentChars) || "text-muted-foreground"}`}
+                      className={`font-sans text-[0.85em] font-semibold uppercase tracking-[0.1em] ${getColorClass(currentChars) || "text-muted-foreground"}`}
                     >
                       {formatCharacters(currentChars)}
                     </p>
@@ -220,7 +205,7 @@ export const CharacterLineDisplay = ({
                 ) : (
                   <p
                     key={`${currentLineIndex}-${wordDisplayIndex > 0 ? "revealed" : "hidden"}`}
-                    className={`line-enter font-reading text-[1.5em] font-medium leading-snug ${isSung ? "italic" : ""} ${getLineColorClass(currentChars)}`}
+                    className={`line-enter font-reading text-[1.5em] font-medium leading-snug ${isSung ? "italic" : ""} ${getColorClass(currentChars)}`}
                   >
                     {isSung ? lineText.toUpperCase() : lineText}
                   </p>

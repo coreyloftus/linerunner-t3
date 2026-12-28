@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type ColorPreset } from "~/app/context";
+import { type ColorPreset } from "~/lib/preferences";
 
 interface ColorSwatchPickerProps {
   value: ColorPreset;

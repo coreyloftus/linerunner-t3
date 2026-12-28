@@ -1,9 +1,9 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { type ProjectJSON } from "~/server/api/routers/scriptData";
-import { ScriptContext } from "~/app/context";
+import { useScriptContext } from "~/app/context";
 import { type AppMode } from "~/lib/app-mode";
 import { DESKTOP_QUERY } from "~/lib/breakpoints";
 import { SidebarClient } from "./SidebarClient";
@@ -38,7 +38,7 @@ function isEditableTarget(target: EventTarget | null) {
 export function AppShell({ projectData }: AppShellProps) {
   const router = useRouter();
   const { layoutPreferences, setLayoutPreferences, queryParams } =
-    useContext(ScriptContext);
+    useScriptContext();
   const [mode, setMode] = useState<AppMode>("runner");
   const [mobileOpen, setMobileOpen] = useState(false);
   const melodyParam = queryParams.melody;
