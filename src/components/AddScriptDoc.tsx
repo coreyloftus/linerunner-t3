@@ -75,24 +75,16 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
     setScriptCharacterNames,
     newScriptBox,
     setNewScriptBox,
-    isAdmin,
   } = useContext(ScriptContext);
 
   const [projectName, setProjectName] = useState("");
   const [sceneTitle, setSceneTitle] = useState("");
   const [isNewProject, setIsNewProject] = useState(false);
-  const [selectedCollection, setSelectedCollection] = useState("");
-  const [selectedDocumentId, setSelectedDocumentId] = useState("");
-  const [selectedSubcollection, setSelectedSubcollection] = useState("");
-  const [isAdminMode, setIsAdminMode] = useState(false);
   const [inputMethod, setInputMethod] = useState<"text" | "file" | "pdf">(
     "text",
   );
   const [pdfShow, setPdfShow] = useState<ImportedShow | null>(null);
   const [savingAll, setSavingAll] = useState(false);
-  const [copySourceUserId, setCopySourceUserId] = useState("");
-  const [copyTargetUserId, setCopyTargetUserId] = useState("");
-  const [copyProjectName, setCopyProjectName] = useState("");
   const [characterInput, setCharacterInput] = useState("");
   const [step, setStep] = useState<"input" | "preview">("input");
   const [parsedLines, setParsedLines] = useState<ParsedLine[]>([]);
@@ -109,14 +101,6 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
     }
   }, [scriptCharacterNames, characterInput]);
 
-  // Fetch existing projects from public data
-  const { data: publicData } = api.scriptData.getAll.useQuery(
-    { dataSource: "public" },
-    {
-      enabled: true,
-    },
-  );
-
   // Fetch existing projects from user data
   const { data: userData, isLoading: isLoadingUserProjects } =
     api.scriptData.getAll.useQuery(
@@ -126,41 +110,8 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
       },
     );
 
-  // Fetch collections for admin mode
-  const { data: collectionsData, isLoading: isLoadingCollections } =
-    api.firebase.getCollections.useQuery(
-      undefined,
-      {
-        enabled: !!session?.user && isAdmin && isAdminMode,
-      },
-    );
-
-  // Fetch subcollections for selected collection
-  const { data: subcollectionsData, isLoading: isLoadingSubcollections } =
-    api.firebase.getSubcollections.useQuery(
-      {
-        collectionName: selectedCollection,
-      },
-      {
-        enabled:
-          !!session?.user && isAdmin && isAdminMode && !!selectedCollection,
-      },
-    );
-
-  // Fetch document IDs for selected collection
-  const { data: documentIdsData, isLoading: isLoadingDocumentIds } =
-    api.firebase.getDocumentIds.useQuery(
-      {
-        collectionName: selectedCollection,
-      },
-      {
-        enabled:
-          !!session?.user && isAdmin && isAdminMode && !!selectedCollection,
-      },
-    );
-
-  // Saves PDF scenes one by one without the single-scene success handling
-  const saveSceneMutation = api.scriptData.createScript.useMutation();
+  // Saves a whole PDF show in one write, without the single-scene success handling
+  const saveShowMutation = api.scriptData.createScript.useMutation();
   const { data: pdfStatus } = api.scriptData.pdfImportStatus.useQuery(
     undefined,
     { enabled: !!session?.user, refetchOnWindowFocus: false },
@@ -175,15 +126,11 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
     const name = projectName.trim() || pdfShow.project;
     setSavingAll(true);
     try {
-      for (const scene of pdfShow.scenes) {
-        const result = await saveSceneMutation.mutateAsync({
-          projectName: name,
-          sceneTitle: scene.title,
-          lines: scene.lines,
-          dataSource: "firestore",
-        });
-        if (!result.success) throw new Error(result.message);
-      }
+      const result = await saveShowMutation.mutateAsync({
+        projectName: name,
+        scenes: pdfShow.scenes,
+      });
+      if (!result.success) throw new Error(result.message);
       toast({
         title: "Saved",
         description: `${pdfShow.scenes.length} scenes are in ${name}.`,
@@ -206,12 +153,13 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
   const createScriptMutation = api.scriptData.createScript.useMutation({
     onSuccess: async (data, variables) => {
       if (data.success) {
+        const savedTitle = variables.scenes[0]?.title ?? "";
         toast({
           title: "Saved",
-          description: `${variables.sceneTitle} is in ${variables.projectName}.`,
+          description: `${savedTitle} is in ${variables.projectName}.`,
         });
         await utils.scriptData.getAll.invalidate();
-        onSaved?.(variables.projectName, variables.sceneTitle);
+        onSaved?.(variables.projectName, savedTitle);
         // Clear the form
         setProjectName("");
         setSceneTitle("");
@@ -235,70 +183,6 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
       });
     },
   });
-
-  const copyProjectMutation = api.scriptData.copyProjectBetweenUsers.useMutation({
-    onSuccess: (data) => {
-      if (data.success) {
-        toast({
-          title: "Success!",
-          description: data.message,
-        });
-        // Clear the form
-        setCopySourceUserId("");
-        setCopyTargetUserId("");
-        setCopyProjectName("");
-      } else {
-        toast({
-          title: "Error",
-          description: data.message,
-          variant: "destructive",
-        });
-      }
-    },
-    onError: (error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  const createAdminScriptMutation =
-    api.scriptData.createAdminScript.useMutation({
-      onSuccess: (data) => {
-        if (data.success) {
-          toast({
-            title: "Success!",
-            description: data.message,
-          });
-          // Clear the form
-          setProjectName("");
-          setSceneTitle("");
-          setNewScriptBox("");
-          setScriptCharacterNames([]);
-          setIsNewProject(false);
-          setSelectedCollection("");
-          setSelectedDocumentId("");
-          setSelectedSubcollection("");
-          setIsAdminMode(false);
-          resetPreview();
-        } else {
-          toast({
-            title: "Error",
-            description: data.message,
-            variant: "destructive",
-          });
-        }
-      },
-      onError: (error) => {
-        toast({
-          title: "Error",
-          description: error.message,
-          variant: "destructive",
-        });
-      },
-    });
 
   const handleAddCharacters = (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputValue = e.target.value;
@@ -412,41 +296,6 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
     return counts;
   }, {});
 
-  const handleCopyProject = () => {
-    if (!copySourceUserId.trim()) {
-      toast({
-        title: "Error",
-        description: "Please enter source user ID",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!copyTargetUserId.trim()) {
-      toast({
-        title: "Error",
-        description: "Please enter target user ID",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!copyProjectName.trim()) {
-      toast({
-        title: "Error",
-        description: "Please enter project name",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    copyProjectMutation.mutate({
-      sourceUserId: copySourceUserId.trim(),
-      targetUserId: copyTargetUserId.trim(),
-      projectName: copyProjectName.trim(),
-    });
-  };
-
   const handleAddScript = () => {
     if (!projectName.trim()) {
       toast({
@@ -478,39 +327,10 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
       return;
     }
 
-    // Use admin mutation if in admin mode
-    if (isAdminMode) {
-      if (
-        !selectedCollection ||
-        !selectedDocumentId ||
-        !selectedSubcollection
-      ) {
-        toast({
-          title: "Error",
-          description:
-            "Please select collection, document ID, and subcollection",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      createAdminScriptMutation.mutate({
-        projectName: projectName.trim(),
-        sceneTitle: sceneTitle.trim(),
-        lines: parsedLines,
-        collectionName: selectedCollection,
-        documentId: selectedDocumentId,
-        subcollectionName: selectedSubcollection,
-      });
-    } else {
-      // Outside admin mode a scene always goes to the user's own shows
-      createScriptMutation.mutate({
-        projectName: projectName.trim(),
-        sceneTitle: sceneTitle.trim(),
-        lines: parsedLines,
-        dataSource: "firestore",
-      });
-    }
+    createScriptMutation.mutate({
+      projectName: projectName.trim(),
+      scenes: [{ title: sceneTitle.trim(), lines: parsedLines }],
+    });
   };
 
   // If user is not authenticated, show message
@@ -552,143 +372,7 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
                   Add a script
                 </h3>
               )}
-              {isAdmin && (
-                <div className="flex items-center gap-2">
-                  <label className="text-sm text-stone-700 dark:text-stone-300">
-                    Admin Mode:
-                  </label>
-                  <input
-                    type="checkbox"
-                    checked={isAdminMode}
-                    onChange={(e) => setIsAdminMode(e.target.checked)}
-                    className="rounded border-stone-300"
-                  />
-                </div>
-              )}
             </div>
-
-            {/* Admin Mode Configuration */}
-            {isAdmin && isAdminMode && (
-              <div className="flex flex-col gap-2 border-b border-stone-200 p-2">
-                <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                  Admin Configuration:
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <p className="mb-1 text-xs text-muted-foreground">
-                      Collection:
-                    </p>
-                    <Select
-                      onValueChange={setSelectedCollection}
-                      value={selectedCollection}
-                    >
-                      <SelectTrigger className="h-8">
-                        <SelectValue placeholder="Select collection..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {collectionsData?.data?.map((collection) => (
-                          <SelectItem key={collection} value={collection}>
-                            {collection}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <p className="mb-1 text-xs text-muted-foreground">
-                      Document ID:
-                    </p>
-                    <Select
-                      onValueChange={setSelectedDocumentId}
-                      value={selectedDocumentId}
-                    >
-                      <SelectTrigger className="h-8">
-                        <SelectValue placeholder="Select document ID..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {documentIdsData?.data?.map((documentId) => (
-                          <SelectItem key={documentId} value={documentId}>
-                            {documentId}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <p className="mb-1 text-xs text-muted-foreground">
-                      Subcollection:
-                    </p>
-                    <Select
-                      onValueChange={setSelectedSubcollection}
-                      value={selectedSubcollection}
-                    >
-                      <SelectTrigger className="h-8">
-                        <SelectValue placeholder="Select subcollection..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {subcollectionsData?.data?.map((subcollection) => (
-                          <SelectItem key={subcollection} value={subcollection}>
-                            {subcollection}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                {/* Copy Project Between Users */}
-                <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-700">
-                  <p className="mb-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-                    Copy Project Between Users:
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <p className="mb-1 text-xs text-muted-foreground">
-                        Source User ID:
-                      </p>
-                      <Input
-                        placeholder="user@example.com"
-                        value={copySourceUserId}
-                        onChange={(e) => setCopySourceUserId(e.target.value)}
-                        className="h-8"
-                      />
-                    </div>
-                    <div>
-                      <p className="mb-1 text-xs text-muted-foreground">
-                        Target User ID:
-                      </p>
-                      <Input
-                        placeholder="user@example.com"
-                        value={copyTargetUserId}
-                        onChange={(e) => setCopyTargetUserId(e.target.value)}
-                        className="h-8"
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <p className="mb-1 text-xs text-muted-foreground">
-                        Project Name:
-                      </p>
-                      <div className="flex gap-2">
-                        <Input
-                          placeholder="Project name to copy"
-                          value={copyProjectName}
-                          onChange={(e) => setCopyProjectName(e.target.value)}
-                          className="h-8 flex-1"
-                        />
-                        <Button
-                          size="sm"
-                          onClick={handleCopyProject}
-                          disabled={copyProjectMutation.isPending}
-                          className="h-8"
-                        >
-                          {copyProjectMutation.isPending ? "Copying..." : "Copy"}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             {step === "input" ? (
               <div className="flex flex-col gap-4 p-4">
@@ -844,7 +528,7 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
                     <label htmlFor="show-name" className={FIELD_LABEL}>
                       Show
                     </label>
-                    {(userData?.projects.length ?? 0) > 0 || isAdminMode ? (
+                    {(userData?.projects.length ?? 0) > 0 ? (
                       <div className="space-y-2">
                         <Select
                           onValueChange={handleProjectChange}
@@ -860,16 +544,6 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
                                 {project}
                               </SelectItem>
                             ))}
-                            {/* Public shows only in admin mode */}
-                            {isAdminMode &&
-                              publicData?.projects.map((project) => (
-                                <SelectItem
-                                  key={`public:${project}`}
-                                  value={project}
-                                >
-                                  📁 {project}
-                                </SelectItem>
-                              ))}
                           </SelectContent>
                         </Select>
                         {isNewProject && (
@@ -1021,17 +695,10 @@ export const AddScriptDoc = ({ onSaved }: AddScriptDocProps = {}) => {
                     onClick={handleAddScript}
                     className={PRIMARY}
                     disabled={
-                      createScriptMutation.isPending ||
-                      createAdminScriptMutation.isPending ||
-                      isLoadingUserProjects ||
-                      (isAdminMode &&
-                        (isLoadingCollections ||
-                          isLoadingSubcollections ||
-                          isLoadingDocumentIds))
+                      createScriptMutation.isPending || isLoadingUserProjects
                     }
                   >
-                    {createScriptMutation.isPending ||
-                    createAdminScriptMutation.isPending
+                    {createScriptMutation.isPending
                       ? "Saving…"
                       : "Save scene"}
                   </Button>

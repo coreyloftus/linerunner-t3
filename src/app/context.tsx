@@ -17,6 +17,7 @@ import {
   type MelodyPreferences,
   type PlaybackPreferences,
 } from "~/lib/preferences";
+import { type DataSource } from "~/lib/sources";
 
 // Project source types for distinguishing projects with the same name
 export type ProjectSource = "public" | "shared" | "user" | "local";
@@ -83,7 +84,7 @@ interface ScriptContextProps {
 }
 
 type UserConfig = {
-  dataSource: "local" | "firestore" | "public" | "shared";
+  dataSource: DataSource;
 };
 
 // Color presets for line styling

@@ -3,6 +3,8 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { env } from "~/env";
 import { adminDb } from "~/lib/firebase-admin";
+import { pdfImportEnabled, pdfImportNotSetUp } from "~/server/anthropic";
+import { userDoc } from "~/server/store";
 import {
   MAX_SCRIPT_PDF_BYTES,
   PDF_IMPORTS_PER_MONTH,
@@ -37,12 +39,7 @@ export function validatePdf(pdfBase64: string): void {
 }
 
 const usageRef = (userId: string) => {
-  if (!env.NEXTAUTH_SECRET) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "PDF import is not set up yet.",
-    });
-  }
+  if (!env.NEXTAUTH_SECRET) throw pdfImportNotSetUp();
   const key = createHmac("sha256", env.NEXTAUTH_SECRET)
     .update(userId.trim().toLowerCase())
     .digest("hex");
@@ -58,18 +55,13 @@ export async function importsUsed(userId: string): Promise<number> {
   const month = importMonth();
   const usage = await usageRef(userId).get();
   if (usage.exists) return readUsed(usage.data(), month);
-  const legacy = await adminDb.collection("users").doc(userId).get();
+  const legacy = await userDoc(userId).get();
   return readUsed(legacy.data()?.pdfImports as FirebaseFirestore.DocumentData | undefined, month);
 }
 
 // Submitted attempts count even when the provider response cannot be used.
 export async function reserveImport(userId: string): Promise<number> {
-  if (!env.ANTHROPIC_API_KEY) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "PDF import is not set up yet.",
-    });
-  }
+  if (!pdfImportEnabled()) throw pdfImportNotSetUp();
   const month = importMonth();
   const expiresAt = new Date(`${month}-01T00:00:00.000Z`);
   expiresAt.setUTCMonth(expiresAt.getUTCMonth() + 1);
@@ -78,7 +70,7 @@ export async function reserveImport(userId: string): Promise<number> {
     const usage = await tx.get(ref);
     const legacy = usage.exists
       ? undefined
-      : (await tx.get(adminDb.collection("users").doc(userId))).data();
+      : (await tx.get(userDoc(userId))).data();
     const used = readUsed(
       usage.exists ? usage.data() : legacy?.pdfImports as FirebaseFirestore.DocumentData | undefined,
       month,

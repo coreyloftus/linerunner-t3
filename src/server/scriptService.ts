@@ -1,13 +1,12 @@
 import fs from "fs";
 import path from "path";
-import { FirestoreService } from "./firebase";
-import { DEMO_PROJECT, LOCAL_SOURCE_ENABLED } from "~/lib/sources";
+import { DEMO_PROJECT, LOCAL_SOURCE_ENABLED, type DataSource } from "~/lib/sources";
+import { showSizeError } from "~/lib/script-limits";
 import demoScript from "../../data/sceneData/the-importance-of-being-earnest.json";
-import { resolveShareContent } from "./shares";
+import { addShow, findShow, readPublicShows, readSharedShows, readShows } from "./store";
 
 // Bundled shows live outside public/ so the site never serves them as files
 const LOCAL_DIRECTORY = path.join(process.cwd(), "data/sceneData");
-import { showSizeError } from "~/lib/script-limits";
 
 export interface ProjectJSON {
   project: string;
@@ -50,6 +49,17 @@ export interface GetAllResponse {
   projects: string[];
   allData: ProjectJSON[];
 }
+
+type SaveResult = { success: boolean; message: string };
+
+const fail = (message: string): SaveResult => ({ success: false, message });
+
+const EMPTY: GetAllResponse = { projects: [], allData: [] };
+
+const toResponse = (allData: ProjectJSON[]): GetAllResponse => ({
+  projects: allData.map((doc) => doc.project),
+  allData,
+});
 
 export class ScriptService {
   // Scripts on disk and in Firestore predate the current schema: older lines
@@ -103,14 +113,9 @@ export class ScriptService {
     return Array.from(charactersSet).sort();
   }
 
-  // Helper function to ensure project has characters array
-  static ensureCharactersArray(project: RawProject): ProjectJSON {
-    return this.normalizeProject(project);
-  }
-
   // Load scripts from local files
   static async getLocalScripts(): Promise<GetAllResponse> {
-    if (!LOCAL_SOURCE_ENABLED) return { projects: [], allData: [] };
+    if (!LOCAL_SOURCE_ENABLED) return EMPTY;
     const files = fs.readdirSync(LOCAL_DIRECTORY);
     const allData: ProjectJSON[] = files
       .filter((file) => file.endsWith(".json") && !file.endsWith(".voices.json"))
@@ -122,451 +127,119 @@ export class ScriptService {
         return projects.map((project) => this.normalizeProject(project));
       })
       .flat();
-
-    const projects = allData.map((file) => file.project);
-    return {
-      projects,
-      allData,
-    };
+    return toResponse(allData);
   }
 
-  // Load scripts from Firestore
-  static async getFirestoreScripts(userId: string): Promise<GetAllResponse> {
-    try {
-      const documents = await FirestoreService.getUserDocuments<
-        ProjectJSON & { id: string }
-      >(userId, "users", "uploaded_data");
-
-      // Ensure all projects have characters arrays
-      const allData = documents.map(doc => this.ensureCharactersArray(doc));
-      const projects = allData.map((doc) => doc.project);
-      return {
-        projects,
-        allData,
-      };
-    } catch (error) {
-      console.error("Error loading Firestore scripts:", error);
-      // Return empty data if Firestore fails
-      return {
-        projects: [],
-        allData: [],
-      };
-    }
-  }
-
-  // Load public scripts from Firestore; signed-out visitors only get the demo show
-  static async getPublicScripts(signedIn: boolean): Promise<GetAllResponse> {
-    try {
-      const documents = await FirestoreService.getPublicScripts<ProjectJSON>();
-
-      // Ensure all projects have characters arrays
-      let allData = documents.map(doc => this.ensureCharactersArray(doc));
-      if (!allData.some((doc) => doc.project === DEMO_PROJECT)) {
-        allData.push(this.normalizeProject(demoScript as RawProject));
-      }
-      if (!signedIn) {
-        allData = allData.filter((doc) => doc.project === DEMO_PROJECT);
-      }
-      const projects = allData.map((doc) => doc.project);
-      return {
-        projects,
-        allData,
-      };
-    } catch (error) {
-      console.error("Error loading public scripts:", error);
-      // Return empty data if Firestore fails
-      return {
-        projects: [],
-        allData: [],
-      };
-    }
-  }
-
-  // Load shared scripts from Firestore (projects shared with this user)
-  static async getSharedScripts(userEmail: string): Promise<GetAllResponse> {
-    try {
-      const sharedProjects = await FirestoreService.getSharedProjectsForUser(userEmail);
-
-      // User shares read the owner's current show; old admin shares use their stored copy
-      const resolved = await Promise.all(
-        sharedProjects.map(async (doc) => ({
-          doc,
-          content: await resolveShareContent(doc),
-        })),
-      );
-      const allData: ProjectJSON[] = resolved
-        .filter(
-          (r): r is { doc: (typeof r)["doc"]; content: RawProject } =>
-            r.content !== null,
-        )
-        .map(({ doc, content }) => ({
-          ...this.ensureCharactersArray(content),
-          sharedBy: doc.ownerId,
-        }));
-
-      const projects = allData.map((doc) => doc.project);
-      return {
-        projects,
-        allData,
-      };
-    } catch (error) {
-      console.error("Error loading shared scripts:", error);
-      // Return empty data if Firestore fails
-      return {
-        projects: [],
-        allData: [],
-      };
-    }
-  }
-
-  // Unified method to get scripts based on data source
-  static async getScripts(
-    dataSource: "local" | "firestore" | "public" | "shared",
-    userId?: string,
+  // Firestore failures show an empty list instead of breaking the page
+  private static async load(
+    source: DataSource,
+    read: () => Promise<ProjectJSON[]>,
   ): Promise<GetAllResponse> {
-    if (dataSource === "local") {
-      return this.getLocalScripts();
-    } else if (dataSource === "firestore" && userId) {
-      return this.getFirestoreScripts(userId);
-    } else if (dataSource === "public") {
-      return this.getPublicScripts(!!userId);
-    } else if (dataSource === "shared" && userId) {
-      return this.getSharedScripts(userId);
-    } else {
-      throw new Error("Invalid data source or missing userId for Firestore/shared");
-    }
-  }
-
-  // Get scenes for a specific project
-  static async getScenes(
-    project: string,
-    dataSource: "local" | "firestore" | "public" | "shared",
-    userId?: string,
-  ): Promise<{ sceneTitles: string[] | undefined }> {
-    const { allData } = await this.getScripts(dataSource, userId);
-    const scenes = allData.find((file) => file.project === project)?.scenes;
-    const sceneTitles = scenes?.map((scene) => scene.title);
-    return { sceneTitles };
-  }
-
-  // Get characters for a specific project and scene
-  static async getCharacters(
-    project: string,
-    scene: string,
-    dataSource: "local" | "firestore" | "public" | "shared",
-    userId?: string,
-  ): Promise<{ characters: string[] | undefined }> {
-    const { allData } = await this.getScripts(dataSource, userId);
-    const lines = allData
-      .find((file) => file.project === project)
-      ?.scenes.find((sceneData) => sceneData.title === scene)
-      ?.lines;
-
-    // Flatten all characters from all lines (each line can have multiple characters)
-    const characters = lines?.flatMap((line) => line.characters);
-    return { characters };
-  }
-
-  // Get lines for a specific project and scene
-  static async getLines(
-    project: string,
-    scene: string,
-    dataSource: "local" | "firestore" | "public" | "shared",
-    userId?: string,
-  ): Promise<string[]> {
-    const { allData } = await this.getScripts(dataSource, userId);
-    const lines = allData
-      .find((file) => file.project === project)
-      ?.scenes.find((sceneData) => sceneData.title === scene)
-      ?.lines.map((line) => line.line);
-    return lines ?? [];
-  }
-
-  // Save script to local files or Firestore
-  static async saveScript(
-    projectName: string,
-    sceneTitle: string,
-    lines: LineJSON[],
-    dataSource: "local" | "firestore",
-    userId?: string,
-  ): Promise<{ success: boolean; message: string }> {
     try {
-      if (dataSource === "local") {
-        if (!LOCAL_SOURCE_ENABLED) throw new Error("Local scripts are dev only");
-        return this.saveLocalScript(projectName, sceneTitle, lines);
-      } else if (dataSource === "firestore" && userId) {
-        return this.saveFirestoreScript(projectName, sceneTitle, lines, userId);
-      } else {
-        throw new Error("Invalid data source or missing userId for Firestore");
-      }
+      return toResponse(await read());
     } catch (error) {
-      console.error("Error saving script:", error);
-      return { success: false, message: (error as Error).message };
+      console.error(`Error loading ${source} scripts:`, error);
+      return EMPTY;
     }
   }
 
-  // Save script to local file
-  private static async saveLocalScript(
-    projectName: string,
-    sceneTitle: string,
-    lines: LineJSON[],
-  ): Promise<{ success: boolean; message: string }> {
-    try {
-      const directory = LOCAL_DIRECTORY;
-
-      if (!projectName.trim() || /[/\\\0]/.test(projectName)) {
-        throw new Error("The show name cannot contain path separators.");
-      }
-
-      // Create directory if it doesn't exist
-      if (!fs.existsSync(directory)) {
-        fs.mkdirSync(directory, { recursive: true });
-      }
-
-      // Create the script data structure
-      const scriptData: ProjectJSON = {
-        project: projectName,
-        scenes: [
-          {
-            title: sceneTitle,
-            lines: lines,
-          },
-        ],
-        characters: this.generateCharactersFromScenes([
-          {
-            title: sceneTitle,
-            lines: lines,
-          },
-        ]),
-      };
-
-      // Generate filename from project name
-      const filename = `${projectName.toLowerCase().replace(/\s+/g, "-")}.json`;
-      const filepath = path.resolve(directory, filename);
-      if (path.dirname(filepath) !== path.resolve(directory)) {
-        throw new Error("The show must be saved in the script directory.");
-      }
-
-      // Write to file
-      fs.writeFileSync(filepath, JSON.stringify(scriptData, null, 2));
-
-      return { success: true, message: `Script saved to ${filename}` };
-    } catch (error) {
-      console.error("Error saving local script:", error);
-      return { success: false, message: (error as Error).message };
+  // Signed-out visitors only get the demo show
+  private static async publicShows(signedIn: boolean): Promise<ProjectJSON[]> {
+    const allData = (await readPublicShows()).map((doc) => this.normalizeProject(doc));
+    if (!allData.some((doc) => doc.project === DEMO_PROJECT)) {
+      allData.push(this.normalizeProject(demoScript as RawProject));
     }
+    return signedIn ? allData : allData.filter((doc) => doc.project === DEMO_PROJECT);
   }
 
-  // Save script to Firestore
-  private static async saveFirestoreScript(
-    projectName: string,
-    sceneTitle: string,
-    lines: LineJSON[],
+  static async getScripts(dataSource: DataSource, userId?: string): Promise<GetAllResponse> {
+    if (dataSource === "local") return this.getLocalScripts();
+    if (dataSource === "public") return this.load(dataSource, () => this.publicShows(!!userId));
+    if (!userId) throw new Error("Invalid data source or missing userId for Firestore/shared");
+    if (dataSource === "firestore") {
+      return this.load(dataSource, async () =>
+        (await readShows(userId)).map((doc) => this.normalizeProject(doc)),
+      );
+    }
+    return this.load(dataSource, async () =>
+      (await readSharedShows(userId)).map(({ ownerId, content }) => ({
+        ...this.normalizeProject(content),
+        sharedBy: ownerId,
+      })),
+    );
+  }
+
+  // Finds the user's show by name, rewrites its scenes with fn (or returns fn's error), and saves; null if no such show
+  private static async mutateShow(
     userId: string,
-  ): Promise<{ success: boolean; message: string }> {
-    try {
-      // First, check if a document with this project already exists
-      const existingDocuments = await FirestoreService.getUserDocuments<
-        ProjectJSON & { id: string }
-      >(userId, "users", "uploaded_data");
-
-      const existingProjectDoc = existingDocuments.find(
-        (doc) => doc.project.trim() === projectName.trim(),
-      );
-
-      if (existingProjectDoc) {
-        // Project exists, add the new scene to the existing document
-        const updatedScenes = [
-          ...existingProjectDoc.scenes,
-          {
-            title: sceneTitle,
-            lines: lines,
-          },
-        ];
-
-        // Regenerate characters array for all scenes
-        const updatedCharacters = this.generateCharactersFromScenes(updatedScenes);
-
-        const sizeError = showSizeError({
-          ...existingProjectDoc,
-          scenes: updatedScenes,
-          characters: updatedCharacters,
-        });
-        if (sizeError) return { success: false, message: sizeError };
-
-        await FirestoreService.updateUserDocument(
-          userId,
-          "uploaded_data",
-          existingProjectDoc.id,
-          { 
-            scenes: updatedScenes,
-            characters: updatedCharacters
-          },
-        );
-
-        return {
-          success: true,
-          message: `Scene "${sceneTitle}" added to existing project "${projectName}"`,
-        };
-      } else {
-        // Project doesn't exist, create a new document
-
-        const scriptData: ProjectJSON = {
-          project: projectName,
-          scenes: [
-            {
-              title: sceneTitle,
-              lines: lines,
-            },
-          ],
-          characters: this.generateCharactersFromScenes([
-            {
-              title: sceneTitle,
-              lines: lines,
-            },
-          ]),
-        };
-
-        const sizeError = showSizeError(scriptData);
-        if (sizeError) return { success: false, message: sizeError };
-
-        const documentId = await FirestoreService.addUserDocument(
-          userId,
-          "uploaded_data",
-          scriptData,
-        );
-
-        return {
-          success: true,
-          message: `Script saved to Firestore with ID: ${documentId}`,
-        };
-      }
-    } catch (error) {
-      console.error("❌ [ScriptService.saveFirestoreScript] Error:", error);
-      return { success: false, message: (error as Error).message };
-    }
-  }
-
-  // Save script to specific collection/subcollection (admin function)
-  static async saveAdminScript(
     projectName: string,
-    sceneTitle: string,
-    lines: LineJSON[],
-    collectionName: string,
-    documentId: string,
-    subcollectionName: string,
-  ): Promise<{ success: boolean; message: string }> {
+    fn: (scenes: SceneJSON[]) => SceneJSON[] | string,
+    message: string,
+  ): Promise<SaveResult | null> {
+    const show = await findShow(userId, projectName);
+    if (!show) return null;
+    const scenes = fn((show.data as ProjectJSON).scenes ?? []);
+    if (typeof scenes === "string") return fail(scenes);
+    const characters = this.generateCharactersFromScenes(scenes);
+    const sizeError = showSizeError({ ...show.data, scenes, characters });
+    if (sizeError) return fail(sizeError);
+    await show.ref.update({ scenes, characters });
+    return { success: true, message };
+  }
+
+  // Adds scenes to the user's show with this name, or creates the show
+  static async addScenes(
+    userId: string,
+    projectName: string,
+    scenes: SceneJSON[],
+  ): Promise<SaveResult> {
     try {
-      const scriptData: ProjectJSON = {
-        project: projectName,
-        scenes: [
-          {
-            title: sceneTitle,
-            lines: lines,
-          },
-        ],
-        characters: this.generateCharactersFromScenes([
-          {
-            title: sceneTitle,
-            lines: lines,
-          },
-        ]),
-      };
-
-      const newDocumentId = await FirestoreService.addDocumentToSubcollection(
-        collectionName,
-        documentId,
-        subcollectionName,
-        scriptData,
+      const added = await this.mutateShow(
+        userId,
+        projectName,
+        (existing) => [...existing, ...scenes],
+        `Added to "${projectName}"`,
       );
-
-      return {
-        success: true,
-        message: `Script saved to ${collectionName}/${documentId}/${subcollectionName} with ID: ${newDocumentId}`,
+      if (added) return added;
+      const show: ProjectJSON = {
+        project: projectName,
+        scenes,
+        characters: this.generateCharactersFromScenes(scenes),
       };
+      const sizeError = showSizeError(show);
+      if (sizeError) return fail(sizeError);
+      await addShow(userId, show);
+      return { success: true, message: `Saved "${projectName}"` };
     } catch (error) {
-      console.error("Error saving admin script:", error);
-      return { success: false, message: (error as Error).message };
+      console.error("❌ [ScriptService.addScenes] Error:", error);
+      return fail((error as Error).message);
     }
   }
 
-  // Update existing script in Firestore
+  // Replaces one scene, found by title, in the user's show
   static async updateScript(
+    userId: string,
     projectName: string,
     sceneTitle: string,
     updatedScript: ProjectJSON,
-    userId: string,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<SaveResult> {
+    const matches = (scene: SceneJSON) => scene.title.trim() === sceneTitle.trim();
     try {
-      // Get existing documents to find the one to update
-      const existingDocuments = await FirestoreService.getUserDocuments<
-        ProjectJSON & { id: string }
-      >(userId, "users", "uploaded_data");
-
-      const existingProjectDoc = existingDocuments.find(
-        (doc) => doc.project.trim() === projectName.trim(),
-      );
-
-      if (!existingProjectDoc) {
-        return { success: false, message: "Project not found" };
-      }
-
-      // Find the scene being updated from the updatedScript
-      const updatedScene = updatedScript.scenes[0]; // The edited scene
-      if (!updatedScene) {
-        return { success: false, message: "No scene data provided" };
-      }
-
-      // Create a new scenes array with the updated scene
-      const updatedScenes = existingProjectDoc.scenes.map((scene) => {
-        // If this is the scene being updated, replace it
-        if (scene.title.trim() === sceneTitle.trim()) {
-          return updatedScene;
-        }
-        // Otherwise, keep the existing scene unchanged
-        return scene;
-      });
-
-      // Check if the scene was found and updated
-      const sceneFound = existingProjectDoc.scenes.some(
-        (scene) => scene.title.trim() === sceneTitle.trim(),
-      );
-
-      if (!sceneFound) {
-        return {
-          success: false,
-          message: `Scene "${sceneTitle}" not found in project`,
-        };
-      }
-
-      // Regenerate characters array for all scenes
-      const updatedCharacters = this.generateCharactersFromScenes(updatedScenes);
-
-      const sizeError = showSizeError({
-        ...existingProjectDoc,
-        scenes: updatedScenes,
-        characters: updatedCharacters,
-      });
-      if (sizeError) return { success: false, message: sizeError };
-
-      // Update scenes and characters arrays
-      await FirestoreService.updateUserDocument(
+      const updated = await this.mutateShow(
         userId,
-        "uploaded_data",
-        existingProjectDoc.id,
-        { 
-          scenes: updatedScenes,
-          characters: updatedCharacters
+        projectName,
+        (scenes) => {
+          const updatedScene = updatedScript.scenes[0];
+          if (!updatedScene) return "No scene data provided";
+          if (!scenes.some(matches)) return `Scene "${sceneTitle}" not found in project`;
+          return scenes.map((scene) => (matches(scene) ? updatedScene : scene));
         },
+        `Scene "${sceneTitle}" in project "${projectName}" updated successfully`,
       );
-
-      return {
-        success: true,
-        message: `Scene "${sceneTitle}" in project "${projectName}" updated successfully`,
-      };
+      return updated ?? fail("Project not found");
     } catch (error) {
       console.error("❌ [ScriptService.updateScript] Error:", error);
-      return { success: false, message: (error as Error).message };
+      return fail((error as Error).message);
     }
   }
 }

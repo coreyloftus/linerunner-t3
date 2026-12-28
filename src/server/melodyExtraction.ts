@@ -1,7 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { env } from "~/env";
+import { anthropicClient, toTRPCError } from "~/server/anthropic";
 import {
   melodyDraftSchema,
   normalizePitch,
@@ -134,52 +135,12 @@ export interface ExtractionResult {
   warnings: string[];
 }
 
-/** Turn Claude API failures into messages a user can act on */
-const toTRPCError = (err: unknown): TRPCError => {
-  console.error("[melody] extraction failed:", err);
-  if (
-    err instanceof Anthropic.AuthenticationError ||
-    err instanceof Anthropic.PermissionDeniedError
-  ) {
-    return new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "Melody import is misconfigured: the API key was rejected.",
-    });
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: "Too many imports right now. Try again in a minute.",
-    });
-  }
-  if (err instanceof Anthropic.BadRequestError) {
-    return new TRPCError({
-      code: "BAD_REQUEST",
-      message: "The music reader could not open this PDF.",
-    });
-  }
-  return new TRPCError({
-    code: "INTERNAL_SERVER_ERROR",
-    message: "The music reader failed. Try again.",
-  });
-};
-
-const getClient = () => {
-  if (!env.ANTHROPIC_API_KEY) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "Melody import is not configured",
-    });
-  }
-  return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-};
-
 /** Send a PDF to Claude and parse the melody it reads */
 export async function extractMelody(
   pdfBase64: string,
   sourceFileName = "upload.pdf",
 ): Promise<ExtractionResult> {
-  const client = getClient();
+  const client = anthropicClient();
   const model = extractionModel();
 
   const response = await client.messages
@@ -208,7 +169,7 @@ export async function extractMelody(
       ],
     })
     .catch((err: unknown) => {
-      throw toTRPCError(err);
+      throw toTRPCError(err, "music");
     });
 
   if (response.stop_reason === "refusal") {
