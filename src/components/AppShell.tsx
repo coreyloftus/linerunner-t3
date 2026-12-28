@@ -35,6 +35,18 @@ function isEditableTarget(target: EventTarget | null) {
   );
 }
 
+// Its own component so playback changes re-render this, not the whole shell
+function LastSpot({
+  mode,
+  setMode,
+}: {
+  mode: AppMode;
+  setMode: (mode: AppMode) => void;
+}) {
+  useLastSpot(mode, setMode);
+  return null;
+}
+
 export function AppShell({ projectData }: AppShellProps) {
   const router = useRouter();
   const { layoutPreferences, setLayoutPreferences, queryParams } =
@@ -43,7 +55,6 @@ export function AppShell({ projectData }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const melodyParam = queryParams.melody;
   const [scriptsView, setScriptsView] = useState<WorkspaceView>("library");
-  useLastSpot(mode, setMode);
   useMyCharacter();
 
   // ?melody=<id> opens the Melody tab
@@ -124,6 +135,7 @@ export function AppShell({ projectData }: AppShellProps) {
           </main>
         </div>
       </div>
+      <LastSpot mode={mode} setMode={setMode} />
     </ChromeProvider>
   );
 }
