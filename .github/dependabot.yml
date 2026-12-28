@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Security updates only; routine version bumps stay off.
+    open-pull-requests-limit: 0
+    groups:
+      # One PR for every advisory, so the npm audit check can pass.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
