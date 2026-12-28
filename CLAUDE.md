@@ -130,3 +130,14 @@ npm run lint
 ```
 
 The codebase uses TypeScript strict mode and ESLint with Next.js configuration.
+
+## Deployments
+
+Vercel deploys `main` in about 30 seconds. To wait for a deploy, run:
+
+```bash
+node scripts/wait-deploy.mjs        # latest commit on origin/main
+node scripts/wait-deploy.mjs <ref>  # a pushed branch or commit
+```
+
+It exits 1 if the deploy fails. Do not poll `vercel ls` with `2>/dev/null`: the status column goes to stderr, so the loop never ends.
